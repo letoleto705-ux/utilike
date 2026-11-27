@@ -3,6 +3,8 @@
 const {Router} = require('express');
 const {getRate,getSaved} = require('./cambio-awesome');
 const {calc,getConfig:getPricing} = require('./precificacao-central');
+const {calculateProduct}=require('./affiliate-pricing');
+const {getActiveExtraCampaign}=require('./affiliate-extra');
 const {categoriaPt} = require('./traducao-cj');
 const {sincronizarAprovadosCJ, tituloAprovado, extrairGaleriaCJ} = require('./cj-publicacao-segura');
 const {ensureCuradoria,validarMargem}=require('./cj-curadoria');
@@ -211,10 +213,10 @@ function createCJ(pool, { safeMode = false } = {}){
    return v?String(v).toUpperCase():null; // Ausência de dado NÃO confirma estoque no BR.
  }
  r.get('/gerencial/regras',async(req,res,next)=>{try{
-   await ensureCuradoria(pool);const [cfg,cambio]=await Promise.all([getPricing(pool),getRate(pool)]);
+   await ensureCuradoria(pool);const [cfg,cambio,extra]=await Promise.all([getPricing(pool),getRate(pool),getActiveExtraCampaign(pool).catch(()=>null)]);
    res.set('Cache-Control','no-store').json({regras:{frete:cfg.frete,reserva:cfg.reserva,
-      taxaPagamento:cfg.taxaPagamento,tributos:cfg.tributos,reservaAfiliados:cfg.reservaAfiliados,
-      despesaFixa:cfg.despesaFixa,protecao:cfg.protecao},cambio:{taxa:cambio.taxa,fonte:cambio.fonte,
+      taxaPagamento:cfg.taxaPagamento,tributos:cfg.tributos,comissaoDireta:cfg.comissaoDireta,comissaoIndireta1:cfg.comissaoIndireta1,comissaoIndireta2:cfg.comissaoIndireta2,comissaoExtra:extra?Number(extra.percentual_extra):0,
+      despesaFixa:cfg.despesaFixa,protecao:cfg.protecao},comissaoExtraAtiva:Boolean(extra),cambio:{taxa:cambio.taxa,fonte:cambio.fonte,
       aviso:cambio.aviso||null}});
  }catch(e){next(e)}});
  r.post('/gerencial/previsualizar',async(req,res)=>{try{
@@ -230,7 +232,7 @@ function createCJ(pool, { safeMode = false } = {}){
    if(!palavra&&!categorias.length)throw Error('Informe palavra-chave ou selecione categoria CJ.');
    if(categorias.length){const all=await categories();const valid=new Set(all.map(c=>c.id));
      if(categorias.some(id=>!valid.has(id)))throw Error('Categoria inválida. Recarregue as categorias CJ.');}
-   const [cambio,cfg]=await Promise.all([getRate(pool),getPricing(pool)]);
+   const [cambio,cfg,extra]=await Promise.all([getRate(pool),getPricing(pool),getActiveExtraCampaign(pool).catch(()=>null)]);
    const products=[],seen=new Set(),erros=[];
    for(const job of categorias.length?categorias.map(categoryId=>({categoryId})): [{keyWord:palavra}]){
      try {
@@ -256,17 +258,18 @@ function createCJ(pool, { safeMode = false } = {}){
      previewCache.set(item.id,{raw,fim:now+30*60*1000});
      const saved=map.get(item.id);
      const custoBRL=item.custoUsd===null?null:roundUp(item.custoUsd*cambio.taxa);
+     let financeiro=null;try{if(custoBRL>0&&saved?.margem_percentual!=null)financeiro=calculateProduct({custoFornecedor:custoBRL,margem:Number(saved.margem_percentual)}, {...cfg,comissaoExtra:extra?Number(extra.percentual_extra):0},{extraAplicavel:Boolean(extra),beneficiarioDiretoElegivel:true})}catch{}
      return {id:item.id,nome:item.nome,sku:item.sku,imagem:item.imagem,categoria:
        categoriaPt(raw.oneCategoryName||raw.twoCategoryName||raw.threeCategoryName||item.categoria),
        urlCJ:produtoCJUrl(raw),origemEstoque:apenasBR?'BR':origemConfirmada(raw),
        frete:raw.addMarkStatus===1?'Selo frete grátis CJ; confirmar para BR':'Não cotado',
-       custoUSD:item.custoUsd,custoBRL,precoIndividual:null,
+       custoUSD:item.custoUsd,custoBRL,precoIndividual:financeiro?.precoVitrine||null,financeiro,
        decisao:saved?.decisao||'pendente',margem:saved?.margem_percentual===null||saved?.margem_percentual===undefined?null:Number(saved.margem_percentual),
        statusNeon:saved?.status||null,statusTraducao:saved?.status_traducao||null};
    });
    res.set('Cache-Control','no-store').json({itens,total:itens.length,erros,cambio:{taxa:cambio.taxa,fonte:cambio.fonte},
      regras:{frete:cfg.frete,reserva:cfg.reserva,taxaPagamento:cfg.taxaPagamento,
-       tributos:cfg.tributos,reservaAfiliados:cfg.reservaAfiliados,despesaFixa:cfg.despesaFixa,protecao:cfg.protecao},
+       tributos:cfg.tributos,comissaoDireta:cfg.comissaoDireta,comissaoIndireta1:cfg.comissaoIndireta1,comissaoIndireta2:cfg.comissaoIndireta2,comissaoExtra:extra?Number(extra.percentual_extra):0,comissaoExtraAtiva:Boolean(extra),despesaFixa:cfg.despesaFixa,protecao:cfg.protecao},
      aviso:'Origem do estoque e frete só são confirmados quando a CJ fornece os dados da variante/logística.'});
  }catch(e){res.status(400).json({erro:String(e.message).slice(0,240)})}});
  r.post('/gerencial/decidir',async(req,res)=>{

@@ -124,7 +124,7 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom, 0px))}
   <div class="counters" id="resultCount">Aguardando produtos do Neon.</div>
  </div>
  <div class="table-wrap"><table><thead><tr>
-  <th>Produto / link CJ</th><th>Estoque / frete</th><th>Custo USD</th><th>Custo BRL</th><th>Margem individual</th><th>Preço atual</th><th>Preço sugerido</th><th>Situação</th><th>Republicar?</th>
+ <th>Produto / link CJ</th><th>Estoque / frete</th><th>Custo USD</th><th>Custo BRL</th><th>Custo bruto operacional</th><th>Margem individual (%)</th><th>Lucro comercial antes das comissões</th><th>Comissão direta</th><th>Comissão indireta 1</th><th>Comissão indireta 2</th><th>Comissão Extra</th><th>Lucro real previsto da empresa</th><th>Preço de vitrine</th><th>Preço atual</th><th>Situação</th><th>Republicar?</th>
  </tr></thead><tbody id="linhas"><tr><td colspan="9" class="muted">Carregando produtos CJ do Neon...</td></tr></tbody></table></div>
  <div class="pager"><button class="light small" id="prev">← Anterior</button><span class="counters" id="paginas">Página 1</span><button class="light small" id="next">Próxima →</button></div>
  <div id="resultado" class="status" role="status" aria-live="polite"></div>
@@ -169,9 +169,10 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom, 0px))}
  function dom(tag,cls,text){const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el}
  function pctNum(s){if(String(s).trim()==='')return null;const n=Number(s);return Number.isFinite(n)&&n>=0&&n<100?n:null}
  function suggest(cost,margin){if(!cfg||cost==null||margin==null)return null;
-   const extras=['reserva','taxaPagamento','tributos','reservaAfiliados','protecao'].reduce((a,k)=>a+Number(cfg[k]||0),0);
-   if(margin+extras>=100)return null;
-   const val=(Number(cost)+Number(cfg.frete||0)+Number(cfg.despesaFixa||0))/(1-(margin+extras)/100);
+   const fees=Number(cfg.taxaPagamento||0)+Number(cfg.tributos||0);
+   if(fees>=100||margin<0)return null;
+   const base=Number(cost)+Number(cfg.frete||0)+Number(cfg.despesaFixa||0);const reserve=base*(Number(cfg.reserva||0)+Number(cfg.protecao||0))/100;
+   const val=(base+reserve)*(1+Number(margin)/100)/(1-fees/100);
    return Number.isFinite(val)&&val>0?Math.ceil((val-1e-9)*100)/100:null;
  }
  function signal(p){
@@ -185,7 +186,7 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom, 0px))}
  }
  function textCell(row,text,cl){const cell=dom('td',cl||'');cell.textContent=text;row.append(cell);return cell}
  function render(){const t=$('linhas');t.replaceChildren();
-  if(!items.length){const tr=dom('tr');const td=textCell(tr,'Nenhum produto CJ encontrado nesta página.','muted');td.colSpan=9;t.append(tr);return}
+   if(!items.length){const tr=dom('tr');const td=textCell(tr,'Nenhum produto CJ encontrado nesta página.','muted');td.colSpan=16;t.append(tr);return}
   for(const p of items){const tr=dom('tr');const td=dom('td');const prod=dom('div','product');
    const img=dom('img');img.alt='';img.loading='lazy';if(/^https:\/\//i.test(p.imagem||''))img.src=p.imagem;
    const inf=dom('div');inf.append(dom('div','prod-name',p.nome));
@@ -202,18 +203,20 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom, 0px))}
    textCell(tr,p.estoqueInfo||'Não informado','muted');
    textCell(tr,p.custoUSD==null?'—':usd(p.custoUSD),'money');
    textCell(tr,p.custoBRL==null?'—':brl(p.custoBRL),'money');
+   const finCells=[];const putFin=(key)=>finCells.push(textCell(tr,p.financeiro?.[key]==null?'—':brl(p.financeiro[key]),'money'));
+   putFin('custoBrutoOperacional');
    const marginTD=dom('td');const margin=dom('input','margin');margin.type='number';margin.min='0';margin.max='99.99';margin.step='0.01';margin.title='Margem individual do produto (%)';margin.setAttribute('aria-label','Margem em porcentagem: '+p.nome);
    margin.value=p.margem==null?'0':String(p.margem);margin.disabled=p.status!=='ok';marginTD.append(margin);tr.append(marginTD);
-   const oldTD=textCell(tr,p.precoAtual==null?'—':brl(p.precoAtual),'money');
-   const suggestedTD=textCell(tr,'—','money green');const sigTD=dom('td');const sig=dom('span');sigTD.append(sig);tr.append(sigTD);
+   for(const key of ['lucroComercialAntesComissoes','comissaoDireta','comissaoIndireta1','comissaoIndireta2','comissaoExtra','lucroRealPrevistoEmpresa'])putFin(key);
+   const suggestedTD=textCell(tr,'—','money green');const oldTD=textCell(tr,p.precoAtual==null?'—':brl(p.precoAtual),'money');const sigTD=dom('td');const sig=dom('span');sigTD.append(sig);tr.append(sigTD);
    const acts=dom('td','actions');const choose=dom('button','light small','Variante');choose.type='button';choose.title='Conferir opções de variante CJ, sem alterar preço';choose.disabled=!!p.vid&&p.status==='aplicado';
    const approve=dom('button','green small','✓');approve.type='button';approve.title='Aprovar preço sugerido';approve.setAttribute('aria-label','Aprovar preço de '+p.nome);
    const reject=dom('button','danger small','✕');reject.type='button';reject.title='Rejeitar proposta';reject.setAttribute('aria-label','Rejeitar proposta de '+p.nome);
    const audit=dom('button','light small','◷');audit.type='button';audit.title='Ver histórico de preços';audit.setAttribute('aria-label','Histórico de '+p.nome);acts.append(choose,approve,reject,audit);tr.append(acts);
    choose.addEventListener('click',()=>abrirVariantes(p));
-   function recalc(){const n=pctNum(margin.value);const calc=suggest(p.custoBRL,n);
-    suggestedTD.textContent=calc==null?'—':brl(calc);
-    suggestedTD.className='money '+(calc!=null&&p.precoAtual!=null&&calc<p.precoAtual-.005?'yellow':'green');
+   function recalc(){const n=pctNum(margin.value),calc=suggest(p.custoBRL,n),base=calc==null?null:(()=>{const fee=(Number(cfg.taxaPagamento||0)+Number(cfg.tributos||0))/100;const cost=Number(p.custoBRL)+Number(cfg.frete||0)+Number(cfg.despesaFixa||0);const reserve=cost*(Number(cfg.reserva||0)+Number(cfg.protecao||0))/100;const price=Math.round((cost+reserve)*(1+n/100)/(1-fee)*100+1e-6)/100;const operational=Math.round((cost+reserve+price*fee)*100+1e-6)/100;const profit=Math.round((price-operational)*100+1e-6)/100;const d=Math.round(profit*Number(cfg.comissaoDireta||0))/100,i1=Math.round(profit*Number(cfg.comissaoIndireta1||0))/100,i2=Math.round(profit*Number(cfg.comissaoIndireta2||0))/100,e=p.comissaoExtraAtiva?Math.round(profit*Number(p.comissaoExtraPercentual??cfg.comissaoExtra||0))/100:0;return {precoVitrine:price,custoBrutoOperacional:operational,lucroComercialAntesComissoes:profit,comissaoDireta:d,comissaoIndireta1:i1,comissaoIndireta2:i2,comissaoExtra:e,lucroRealPrevistoEmpresa:Math.round((profit-d-i1-i2-e)*100)/100}})();
+    suggestedTD.textContent=base==null?'—':brl(base.precoVitrine);p.financeiro=base;for(const [i,key] of ['custoBrutoOperacional','lucroComercialAntesComissoes','comissaoDireta','comissaoIndireta1','comissaoIndireta2','comissaoExtra','lucroRealPrevistoEmpresa'].entries())if(finCells[i])finCells[i].textContent=base==null?'—':brl(base[key]);
+    suggestedTD.className='money '+(base!=null&&p.precoAtual!=null&&base.precoVitrine<p.precoAtual-.005?'yellow':'green');
     const [typ,label]=signal(p);sig.className='pill '+typ;sig.textContent=label;sig.title=p.erro||'';
     const existingReason=sigTD.querySelector('.review-reason');if(existingReason)existingReason.remove();
     if((p.status==='revisao'||p.status==='erro')&&p.erro){const reason=dom('small','review-reason',p.erro);sigTD.append(reason)}

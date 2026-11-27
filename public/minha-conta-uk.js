@@ -1,6 +1,7 @@
 'use strict';
 (()=>{
  const $=id=>document.getElementById(id);
+ document.body.classList.add('account-page','internal-blue-header');
  let recPage=0,recMore=true,recBusy=false,recObserver=null;const recSeen=new Set();
  let recEndpoint='/api/vitrine/catalogo',recPrimeiroChave='uk_vitrine_extra_primeiro_v1:catalogo',recEvitarPrimeiro='';
  const recOrdem=UK.novaOrdem();
@@ -33,6 +34,8 @@
  $('recommendLoadMore').onclick=()=>loadRecommendations();
  if('IntersectionObserver' in window){recObserver=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)&&recMore&&!recBusy&&recPage>0)loadRecommendations()},{rootMargin:'360px 0px'});recObserver.observe($('recommendSentinel'))}
  async function run(){
+  const profile=document.querySelector('.profile'),breadcrumb=document.querySelector('main>.breadcrumb');
+  if(profile&&breadcrumb)profile.prepend(breadcrumb);
   const a=UK.auth();
   if(a?.user?.perfil==='cliente'){
    try{
@@ -129,7 +132,8 @@
     slides=defaults.concat(extra.map(x=>({text:[x.titulo,x.mensagem].filter(Boolean).join(' · '),href:x.destino,action:x.botao_texto||'Conferir novidade'})));update();
   }).catch(()=>{});
  }
- montarDestaquesConta();
+ // A Minha Conta usa o banner de identificação `.profile`; o carrossel de destaques
+ // permanece implementado para eventual reutilização, mas não é inicializado aqui.
  montarConfiguracoes();
  UK.bottom('minha-conta.html');UK.ready.then(run).catch(e=>console.warn(e));
 })();

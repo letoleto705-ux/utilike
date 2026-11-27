@@ -1,17 +1,17 @@
 'use strict';
 // Sacola UK = compra atual; checkout sempre confere precos novamente no Neon.
 (()=>{
- const $=id=>document.getElementById(id);let items=[],resumos=new Map();
+ document.body.classList.add('internal-blue-header');const $=id=>document.getElementById(id);let items=[],resumos=new Map();
  function status(s,erro=false){$('feedback').textContent=s;$('feedback').className=erro?'error':'note'}
  function atualizaTotal(){let qtd=0,total=0,ativos=0;
-  for(const x of items){const p=resumos.get(x.produtoId);if(!p||p.disponivel===false)continue;const valor=Number(p.precoPor??p.preco??p.price);if(!(valor>0))continue;qtd+=x.quantidade;total+=valor*x.quantidade;ativos++}
+  for(const x of items){const p=resumos.get(x.produtoId)||(UK.ehProdutoTeste(x.produtoId)?{precoPor:100,disponivel:true}:null);if(!p||p.disponivel===false)continue;const valor=Number(p.precoPor??p.preco??p.price);if(!(valor>0))continue;qtd+=x.quantidade;total+=valor*x.quantidade;ativos++}
   $('quantity').textContent=items.reduce((s,x)=>s+x.quantidade,0)+' item(ns)';$('selected').textContent=qtd;
   $('subtotal').textContent=UK.money(total);$('total').textContent=UK.money(total);
   $('goCheckoutBtn').disabled=ativos===0;
  }
  function render(){items=UK.sacola();const root=$('bagRows');root.replaceChildren();root.className='';
   if(!items.length){root.className='bag-empty';root.textContent='Sua sacola está vazia. Adicione produtos na vitrine ou na página de detalhes.';atualizaTotal();return}
-  for(const x of items){const p=resumos.get(x.produtoId),row=UK.el('article','bag-row');const u=UK.image(p?.imagem||p?.image);
+  for(const x of items){const p=resumos.get(x.produtoId)||(UK.ehProdutoTeste(x.produtoId)?{id:'produto-teste',nome:'Produto Teste',categoria:'Homologação',precoPor:100,disponivel:true,estoque:999}:null),row=UK.el('article','bag-row');const u=UK.image(p?.imagem||p?.image);
    if(u){const im=UK.el('img','bag-image');im.src=u;im.loading='lazy';im.alt=String(p?.nome||'Produto');im.referrerPolicy='no-referrer';row.append(im)}else row.append(UK.el('div','bag-image','Sem foto'));
    const info=UK.el('div'),name=UK.el('a','bag-title',p?.nome||'Produto indisponível no catálogo atual');name.href=UK.contextHref('produto.html?id='+encodeURIComponent(x.produtoId));info.append(name);
    if(x.variacaoId)info.append(UK.el('div','bag-variant','Variação: '+x.variacaoId));

@@ -3,20 +3,22 @@
 // Fonte única de regras comerciais. Nunca substitui custo por preço de venda.
 const {Router}=require('express');
 const {ensureCuradoria,validarMargem}=require('./cj-curadoria');
+const {calculateProduct,validateCommissionConfig}=require('./affiliate-pricing');
 const KEY='cronjob_automacao_v1';
-const DEFAULT={margem:30,frete:20,reserva:0,taxaPagamento:0,tributos:0,reservaAfiliados:0,despesaFixa:0,protecao:0};
-const money=n=>Math.ceil((n-1e-9)*100)/100;
+const DEFAULT={margem:30,frete:20,reserva:0,taxaPagamento:0,tributos:0,comissaoDireta:0,comissaoIndireta1:0,comissaoIndireta2:0,comissaoExtra:0,despesaFixa:0,protecao:0};
+const money=n=>Math.round((Number(n)+1e-9)*100)/100;
 function validar(c){
  for(const k of Object.keys(DEFAULT)){if(typeof c[k]!=='number'||!Number.isFinite(c[k])||c[k]<0)throw Error('Valor inválido em '+k);}
- const total=c.margem+c.reserva+c.taxaPagamento+c.tributos+c.reservaAfiliados+c.protecao;
- if(total>=100)throw Error('A soma das taxas percentuais precisa ser menor que 100% para permitir o cálculo divisor.');
- return c;
+ if(c.margem>=100||c.reserva+c.protecao+c.taxaPagamento+c.tributos>=100)throw Error('A soma das taxas aplicáveis precisa permitir o cálculo do preço.');
+ return validateCommissionConfig(c);
 }
-async function getConfig(db){const x=await db.query('SELECT valor FROM config WHERE chave=$1',[KEY]);return validar({...DEFAULT,...(x.rows[0]?.valor||{})});}
+async function getConfig(db){const x=await db.query('SELECT valor FROM config WHERE chave=$1',[KEY]);const saved=x.rows[0]?.valor||{};
+ const legacy=saved.comissaoDireta===undefined&&saved.reservaAfiliados!==undefined?{comissaoDireta:Number(saved.reservaAfiliados),comissaoIndireta1:0,comissaoIndireta2:0,comissaoExtra:0}:{};
+ return validar({...DEFAULT,...saved,...legacy});}
 function calc(custo,c){
  const n=Number(custo);if(!Number.isFinite(n)||n<=0)throw Error('Custo do fornecedor inválido');
  validar(c);
- return money((n+c.frete+c.despesaFixa)/(1-(c.margem+c.reserva+c.taxaPagamento+c.tributos+c.reservaAfiliados+c.protecao)/100));
+ return calculateProduct({custoFornecedor:n,margem:c.margem,frete:c.frete,despesaFixa:c.despesaFixa,reserva:c.reserva,protecao:c.protecao,taxaPagamento:c.taxaPagamento,tributos:c.tributos},c).precoVitrine;
 }
 function createPricing(pool){const router=Router();let busy=false;let state={executando:false,mensagem:'Aguardando'};
  router.get('/config',async(req,res,next)=>{try{res.set('Cache-Control','no-store').json(await getConfig(pool))}catch(e){next(e)}});
@@ -25,7 +27,11 @@ function createPricing(pool){const router=Router();let busy=false;let state={exe
    await db.query("INSERT INTO config(chave,valor) VALUES($1,'{}'::jsonb) ON CONFLICT(chave) DO NOTHING",[KEY]);
    const old=await db.query('SELECT valor FROM config WHERE chave=$1 FOR UPDATE',[KEY]);
    const changes={};for(const k of Object.keys(DEFAULT)){if(req.body?.[k]!==undefined){if(req.body[k]===''||req.body[k]===null)throw Error('Informe '+k);changes[k]=Number(req.body[k]);}}
+   if(req.body?.reservaAfiliados!==undefined&&req.body?.comissaoDireta===undefined)changes.comissaoDireta=Number(req.body.reservaAfiliados);
+   delete changes.reservaAfiliados;
    const cfg=validar({...DEFAULT,...old.rows[0].valor,...changes});
+   await db.query('CREATE TABLE IF NOT EXISTS public.precificacao_auditoria (id BIGSERIAL PRIMARY KEY, administrador_usuario TEXT NOT NULL, valor_anterior JSONB NOT NULL DEFAULT \'{}\'::jsonb, valor_novo JSONB NOT NULL DEFAULT \'{}\'::jsonb, criado_em TIMESTAMPTZ NOT NULL DEFAULT now())');
+   await db.query('INSERT INTO public.precificacao_auditoria(administrador_usuario,valor_anterior,valor_novo) VALUES($1,$2::jsonb,$3::jsonb)',[String(req.user?.usuario||'admin'),JSON.stringify(old.rows[0].valor||{}),JSON.stringify(cfg)]);
    await db.query('UPDATE config SET valor=$2::jsonb WHERE chave=$1',[KEY,JSON.stringify(cfg)]);await db.query('COMMIT');res.json({ok:true,...cfg});
   }catch(e){await db.query('ROLLBACK').catch(()=>{});throw e}finally{db.release()}
  }catch(e){res.status(400).json({erro:e.message})}});

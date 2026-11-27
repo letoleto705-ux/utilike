@@ -151,3 +151,129 @@
 **Testes:** `npm.cmd run check`, `git diff --check` e `git check-ignore` para confirmar as regras e as exceções.
 **Git:** Nenhum `git add`, commit, push, deploy, Neon ou Render foi executado.
 **Situação:** Concluído; staging futuro deve ser seletivo e revisar as alterações preexistentes de `server.js` antes do commit.
+## Registro - campanhas locais na vitrine 2026-11-27
+
+**Gatilho:** VITRINE e Administração.
+**Solicitação:** Reaproveitar o carrossel promocional existente, criar gestão local de campanhas, exibir promoções filtráveis e preparar a migração futura da persistência para SQL/Neon sem criar tabela agora.
+**Diagnóstico:** O painel já possuía uma aba antiga de cupons P10, mas não havia uma página operacional de campanhas nem um fluxo local compartilhado para vigência, faixa de preço e quantidade exibida. A vitrine possuía um único carrossel, que foi preservado.
+**Arquivos criados:** `public/campanhas-store.js`, `public/campanhas.css`, `public/campanhas.html`, `public/promocao.html`, `public/campanhas-vitrine.js`, `public/campanhas-vitrine.css`.
+**Arquivos modificados:** `public/index.html`, `public/admin.html` e este histórico.
+**Alterações:** A persistência usa funções centralizadas em `UtiLikeCampanhas`, com expiração automática, ativação/desativação, exclusão, validação de datas/faixas e embaralhamento. A administração ganhou a página própria ligada ao lado do Cron Job; a promoção filtra por campanha/faixa; a vitrine mantém o banner único e recebe um bloco de produtos ativos embaralhados, com selo e link para a campanha.
+**Banco/pagamentos/automações:** Nenhum SQL, migration, pagamento, Cronjob, robô, CJ, Neon ou Render foi alterado ou executado.
+**Testes:** `node --check` nos módulos JavaScript criados, validação dos scripts inline de `campanhas.html` e `promocao.html`, `npm.cmd run check` e `git diff --check`.
+**Resultado:** Sintaxe e verificações estáticas passaram. O servidor não foi iniciado e não houve homologação de navegador autenticado.
+**Commit/Push/Deploy:** Não realizados.
+**Situação:** Preparado para teste local; não homologado em produção.
+**Próxima etapa:** Cadastrar uma campanha em `campanhas.html`, confirmar a exibição local em `promocao.html` e testar o acesso por IP na rede local.
+## Registro - organização desktop do checkout 2026-11-27
+
+**Gatilho:** CHECKOUT.
+**Solicitação:** Organizar exclusivamente a interface desktop do checkout em duas colunas, preservando o layout mobile e a lógica de pagamento/gateway.
+**Diagnóstico:** O checkout já possuía todos os blocos funcionais e uma rotina específica de reordenação mobile. A alteração necessária foi limitada à ordem desktop e à grade desktop.
+**Arquivo modificado:** `public/checkout-uk.js`.
+**Alteração:** No desktop, a coluna esquerda passa a exibir produtos da sacola com rolagem, cupom, resumo e pagamento. A coluna direita exibe recomendações com rolagem e botão de adicionar à sacola, seguida do endereço de entrega. A regra de duas colunas usa somente `@media(min-width:801px)`.
+**Mobile/pagamentos:** A sequência mobile existente não foi alterada; métodos PIX, crédito e débito, gateway, cobrança e rotas não foram modificados.
+**Banco:** Nenhum SQL, migration, pagamento, Neon, Render ou dado foi acessado ou alterado.
+**Testes:** `node --check public/checkout-uk.js`, `npm.cmd run check`, `git diff --check` e verificações estáticas confirmando a ordem desktop, a regra exclusiva `min-width:801px` e a sequência mobile original.
+**Commit/Push/Deploy:** Não realizados.
+**Situação:** Interface preparada para conferência visual no navegador desktop; mobile não homologado nesta sessão.
+
+## Registro - Gatilho AFILIADOS etapa 2 2026-11-27
+
+**Gatilho:** AFILIADOS.
+**Solicitação:** Implementar atribuição por URL/cookie, cadastro supervisionado, gestão de status, preservação da rede e controles antifraude somente no PostgreSQL local.
+**Arquivos criados:** `affiliate-governance-routes.js`, `database/011_afiliados_gestao_aprovacao_antifraude.sql`, `agent.md`.
+**Arquivos modificados:** `server.js`, `uk-central-routes.js`, `public/login-uk.js`, `public/vitrine-uk.js`, `public/afiliados.html`, `public/afiliados-uk.js`, `public/gerencia-afiliados-uk.js` e este histórico.
+**Backups:** Criados backups locais dos arquivos editados com o sufixo `backup-20261127-afil`.
+**Backend:** Cadastro novo entra em `EM_ANALISE`, patrocínio é validado por afiliado ativo e gravado no cadastro, árvore não tem limite artificial de profundidade, extrato individual é direto e remoção virou desativação auditável. Rotas de governança oferecem consulta, aprovação, suspensão, reativação, desativação e decisões idempotentes de comissões em análise.
+**Banco:** Migração 011 aditiva executada apenas em `127.0.0.1:5432/utilike_local`; nenhum registro operacional foi inserido e as tabelas novas de controle permaneceram vazias. Neon e Render não foram acessados.
+**Frontend:** Links usam `ref=admin` ou `ref=afiliado&afiliado=IDENTIFICADOR`; login exige aceite de termos para afiliação; painel distingue Central, análise, patrocinadores, rede de dois níveis, extratos diretos e comunicados; gerência ganhou status, auditoria, WhatsApp manual e comissões em análise.
+**Testes:** `node --check` nos módulos alterados, `git diff --check`, aplicação da migração e consultas de contagem local passaram. Não foi iniciado o servidor nem realizado teste autenticado end-to-end, pagamento ou webhook.
+**Dados e produção:** Nenhum afiliado, cliente, venda, pedido, comissão ou comunicado fictício foi criado. Cronjob, Robôs, CJ, catálogo, precificação e gateway não foram alterados. Commit, push e deploy não realizados.
+**Situação:** Implementação local preparada; homologação visual/autenticada e regulamento financeiro definitivo permanecem pendentes.
+## Registro — Gatilho AFILIADOS terceira etapa — 2026-11-27
+
+**Gatilho:** AFILIADOS.
+**Solicitação:** Consolidar elegibilidade, exclusão auditada, prévia de impacto, bloqueio de CPF, substituição financeira pela Central e variáveis de comunicação, preservando a vitrine e a rede.
+**Arquivos modificados:** `affiliate-chain.js`, `affiliate-governance-routes.js`, `checkout-uk-routes.js`, `server.js`, `tests/afiliados-3-niveis.test.js` e `agent.md`.
+**Arquivo criado:** `database/012_afiliados_participacoes_alocacoes.sql`, preparado para revisão e não executado.
+**Alterações:** A cotação revalida o afiliado direto como ativo; posições superiores inelegíveis são identificadas para substituição pela Central sem alterar percentuais. A governança ganhou prévia de impacto e exclusão permanente confirmada/auditada. CPF já associado a outra participação é bloqueado em novo cadastro/conversão. Notificações exigem afiliado ativo e resolvem as variáveis personalizadas por dados do backend.
+**Limitação:** Reingresso excepcional com novo ID, data futura de elegibilidade e ledger persistente dependem da migration 012, que não foi executada por restrição de segurança e autorização separada.
+**Testes:** `node --check` dos módulos alterados, `npm.cmd run check`, `git diff --check` e `node --test tests/afiliados-3-niveis.test.js` passaram. Não houve servidor, HTTP autenticado, PostgreSQL, Neon, Render, commit, push ou deploy.
+**Situação:** Parcial, preparada para revisão da migration 012 e homologação local.
+## Registro — PostgreSQL local, migrações 011/012 e homologação estrutural — 2026-11-27
+
+**Gatilho:** AFILIADOS.
+**Solicitação:** Preparar, executar e homologar localmente as estruturas PostgreSQL do módulo AFILIADOS, sem Neon, Render, commit ou push.
+**Diagnóstico:** O `.env` apontava para Neon; a configuração local segura já existente apontava para `127.0.0.1:5432/utilike_local`. PostgreSQL 18.7 estava em execução. A 011 já estava aplicada; a 012 ainda não existia no banco.
+**Backup:** `C:\Users\USER-2026\AppData\Local\UtiLikeLocal\backups\utilike_local-20261127-135912.dump`, formato custom, 141366 bytes, validado com `pg_restore --list` (280 entradas).
+**Migrações:** A 011 foi registrada como `verificada_existente`, sem reaplicação. A 012 foi revisada para incluir controle `uti_like_migrations` e backfill determinístico, depois aplicada em transação no banco local. Não havia CPFs duplicados nem dados de afiliados para migrar.
+**Estruturas validadas:** tabelas de participação e alocação, colunas, constraints, índices, unicidade por CPF ativo, unicidade pedido/posição e contagens. O controle financeiro ficou vazio.
+**Financeiro:** Removidos os fallbacks operacionais 30/10/10; percentuais ausentes deixam a configuração como não configurada. Nenhum pagamento, comissão ou pedido foi gerado.
+**Testes:** `node --check`, `npm.cmd run check`, `git diff --check`, teste de afiliados 3/3 e consultas estruturais locais passaram. HTTP/browser não foram executados porque o bootstrap do servidor altera schema/configuração automaticamente e requer uma janela de homologação própria.
+**Resultado:** Migração local concluída e estrutura preparada. Neon, Render, produção, checkout, gateway, Cronjob e Precificação não foram acessados ou modificados. Commit e push não realizados.
+## Registro - diagnostico direto da conexao local e do catalogo - 2026-11-27
+
+**Solicitacao:** Identificar por que produtos de `public.cj_produtos` nao apareciam em `localhost:3000`, sem acessar Neon/Render ou alterar regras de publicacao.
+**Diagnostico:** O `.bat` local substitui o `.env` em memoria por `utilike_local` em `127.0.0.1:5432`. O fluxo usa `config.produtos` e o portao `cj-publicacao-segura.js`. O banco tinha 99 registros, 72 publicados com preco e imagem, mas faltavam `status_traducao`, `traduzido_em` e `descricao_ptbr`; a consulta publica quebrava com HTTP 500. Apenas 1 publicado tinha `nome_ptbr`.
+**Arquivos modificados:** `cj-publicacao-segura.js` e `agent.md`.
+**Alteracoes:** Verificacao read-only dos campos obrigatorios antes da consulta CJ; sem liberar produtos sem prova de traducao aprovada.
+**Banco:** Nenhum SQL/migracao executado nesta correcao; somente consultas locais de diagnostico. Neon nao acessado.
+**Testes:** `node --check cj-publicacao-segura.js`, `npm.cmd run check`, `git diff --check`, servidor local real, HTTP 200 em saude/catalogo/HTML e inspeçao real no navegador. API final: 0 produtos reais.
+**Commit/Push/Deploy:** Nao/Nao/Nao.
+**Situacao:** Parcial: erro 500 corrigido, catalogo real continua vazio ate alinhar o schema/dados do Robo Tradutor.
+## Registro — Gatilho CHECKOUT — compra simulada local — 2026-11-27
+
+**Solicitação:** Homologar a compra do Produto Teste de R$ 100,00 e a identificação da cadeia de afiliados sem pagamento real, além de corrigir a quebra visual dos valores monetários no checkout.
+**Diagnóstico:** O caminho anterior era um rascunho de teste ligado ao checkout operacional e havia cálculo visual de comissão no navegador. Foi criado um endpoint separado, com validação no servidor, modo local explícito, sessão administrativa e idempotência.
+**Arquivos modificados:** `server.js`, `checkout-uk-routes.js`, `INICIAR_UTI_LIKE_LOCAL.bat`, `public/checkout.html` e `agent.md`.
+**Arquivo criado:** `public/checkout-simulacao.js`.
+**Migration local:** `database/013_checkout_simulacoes_homologacao.sql`, aplicada somente em `utilike_local` após uso do backup local existente. A tabela é isolada e não representa pedido, pagamento, comissão ou saldo operacional.
+**Segurança:** A simulação exige `UTI_LIKE_LOCAL_SAFE_MODE`, banco local autorizado, `CHECKOUT_UK_TEST_MODE=true` e perfil `admin` na sessão. O backend aceita somente `produto-teste`, fixa R$ 100,00 e ignora preço do navegador. O evento é `pagamento_simulado_aprovado` e sempre registra `cobranca_real=false`.
+**Comissões:** A cadeia é reconhecida usando as regras existentes, mas nenhuma taxa oficial é inventada ou creditada. Sem taxas hipotéticas explicitamente fornecidas, o resultado lógico informa comissão não configurada.
+**Layout:** Valores do resumo usam `nowrap`, `min-width:0` e numeração tabular para manter `R$ 100,00` e valores maiores unidos em telas estreitas.
+**Testes:** Sintaxe, `npm.cmd run check`, diff, endpoint JS 200, não autenticado 401, modo desligado 403, simulação autorizada 201, preço adulterado ignorado, produto inválido 400, idempotência e consultas locais. Resultado: 2 eventos isolados, 0 pedidos operacionais e 0 atribuições operacionais; nenhum pagamento real.
+**Não executado:** Mercado Pago, webhook, Neon, Render, deploy, commit, push, dispositivos físicos e homologação de produção.
+**Situação:** Concluído para homologação simulada local; integração financeira futura permanece pendente de configuração aprovada e gateway legítimo.
+## Registro — Gatilho CHECKOUT — correção integrada Sacola/Carrinho/Checkout — 2026-11-27
+
+**Solicitação:** Corrigir o fluxo do Produto Teste entre Sacola, Carrinho e Checkout, eliminar o erro `Cannot set properties of null (setting 'onclick')`, alinhar totais e validar a compra simulada local.
+**Causa da Sacola:** `/api/vitrine/produtos/resumo` consulta o catálogo público CJ e não contém o identificador reservado `produto-teste`; o item local permanecia armazenado, mas sem resumo/preço. A Sacola foi ajustada para usar o resumo sintético apenas quando o backend autoriza homologação local para a sessão administrativa.
+**Causa do Carrinho:** O Carrinho já mantinha o Produto Teste em armazenamento local separado, porém a habilitação não estava centralizada no retorno seguro de `modoTeste`. A camada compartilhada agora só mescla e altera esse item após confirmação do backend.
+**Causa do onclick:** A rotina antiga de prévia referenciava controles que não existiam ou já tinham sido substituídos pelo novo painel. O painel de simulação agora é criado quando necessário e a inicialização não depende de controles opcionais ausentes.
+**Arquivos modificados:** `public/vitrine-uk.js`, `public/sacola-uk.js`, `public/checkout-simulacao.js` e `agent.md`.
+**Fluxo validado no backend local:** Produto Teste com quantidade 1, 3 e 4 retornou, respectivamente, R$ 100,00, R$ 300,00 e R$ 400,00. O evento retornou `pagamento_simulado_aprovado` e `cobranca=false`; preço enviado pelo navegador não foi usado.
+**Segurança:** Fora de `modoTeste=true`, o identificador não é mesclado como produto comercial. A autorização continua exigindo modo seguro local, banco local, flag explícita e sessão administrativa. A migration 013 e o endpoint isolado foram reutilizados.
+**Testes:** `node --check` dos scripts, `npm.cmd run check`, `git diff --check`, login local, perfil de homologação e simulações HTTP reais. A página do navegador compartilhada não pôde ser reaberta após o reinício do servidor; testes visuais interativos em desktop/mobile e dispositivos físicos permanecem pendentes.
+**Produção:** Nenhum acesso ao Neon/Render, gateway, pedido operacional, comissão real, estoque, commit, push ou deploy.
+**Situação:** Correção de integração e validação backend local concluídas; homologação visual pendente.
+## Registro — Gatilho VITRINE — Central de Campanhas em duas abas — 2026-11-27
+
+**Solicitação:** Concluir a Central de Campanhas em `campanhas.html` com duas abas independentes para clientes e afiliados, sem duplicar páginas ou armazenamento.
+**Diagnóstico:** A implementação anterior tinha campos dinâmicos, CRUD remoto e separação por `audience`, porém não apresentava os botões de navegação. Por isso o formulário aparecia diretamente e as campanhas eram administradas em uma tela única.
+**Arquivos modificados:** `public/campanhas-admin.js`, `public/campanhas.css`, `public/campanhas-store.js` e `agent.md`.
+**Implementação:** A aba de clientes exibe o formulário promocional e filtra somente campanhas públicas; a aba de afiliados exibe o formulário próprio, mensagem opcional, banners, timer e cores, filtrando somente campanhas afiliadas. O destino configurado para afiliados é `/comissoes.html`; clientes usam `/promocao.html`. A troca de aba reseta o contexto, pede confirmação para alterações não salvas e mantém a listagem, edição, prévia, ativação/desativação e exclusão no mesmo componente.
+**Persistência:** Foram reutilizadas as APIs administrativas existentes. Nenhuma tabela, migração ou armazenamento paralelo foi criado.
+**Testes:** `node --check public/campanhas-admin.js` executado com sucesso. Não foram inseridos registros de demonstração. Validação visual interativa completa permanece pendente.
+**Produção:** Nenhum acesso ao Neon, alteração no Render, SQL, commit, push ou deploy foi realizado.
+**Situação:** Implementação local parcial, aguardando validação visual autenticada.
+## Registro — Gatilho CAMPANHAS — botão Ver mais e modal administrativo — 2026-11-27
+
+**Solicitação:** Adicionar `Ver mais` às duas abas da Central de Campanhas e abrir uma janela com todas as campanhas do módulo selecionado.
+**Diagnóstico:** Não existia botão nem modal; a lista resumida e os controles já estavam implementados em `public/campanhas-admin.js` e consultavam o backend local.
+**Arquivos modificados:** `public/campanhas-admin.js`, `public/campanhas.css` e `agent.md`.
+**Implementação:** O botão abre modal reutilizando o array filtrado por `public` ou `affiliate`. A janela exibe título, contagem, lista completa, situação de vigência, status, banners, timer, cores e os controles existentes de prévia, edição, ativação/desativação e exclusão. Ações confirmadas recarregam simultaneamente a lista principal e o modal.
+**Acessibilidade/responsividade:** Modal com rolagem vertical independente, foco inicial, Esc, fechamento pelo botão/fundo, retorno do foco e bloqueio temporário da rolagem de fundo. CSS adaptado para telas pequenas.
+**Testes:** Sintaxe dos scripts, `npm.cmd run check` e `git diff --check` passaram. Runtime HTTP e teste visual não foram executados porque `localhost:3000` estava indisponível; a ferramenta especializada de runtime não estava exposta como chamada executável.
+**Banco/produção:** Nenhum registro foi criado, nenhuma migração ou SQL foi executada, e não houve acesso ao Neon, deploy, commit ou push.
+**Situação:** Implementação local concluída; homologação visual autenticada pendente.
+# Registro — precificação por margem e Comissão Extra de afiliados
+
+**Data:** 2026-11-27
+**Gatilho:** AFILIADOS
+**Solicitação:** Integrar Precificação Central, CJ, Gerência de Afiliados e `comissoes.html` com comissões sobre o lucro comercial.
+**Diagnóstico:** A implementação anterior usava reserva genérica e não calculava comissão por produto na vitrine. O checkout/gateway possui lógica compartilhada e foi preservado.
+**Implementado:** Motor compartilhado em `affiliate-pricing.js`; quatro percentuais na Precificação Central; campanhas versionadas de Comissão Extra na Gerência; cálculo espelhado na Integração CJ/Reprecificação CJ; comissão direta e Extra na vitrine do afiliado.
+**Banco:** Migration 014 criada, não executada. A conexão e o backup do PostgreSQL local `utilike_local` não puderam ser confirmados nesta sessão por ausência das credenciais protegidas no ambiente. Neon/Render não foram acessados.
+**Testes:** `node --test tests/afiliados-precificacao.test.js`, `node --test tests/afiliados-3-niveis.test.js`, `npm.cmd run check`, `git diff --check` e `node --check` dos arquivos alterados passaram.
+**Situação:** Parcial, preparada para homologação local. Pendentes migration/backup local, testes autenticados e autorização específica para congelar a fotografia financeira no checkout.

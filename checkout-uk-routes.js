@@ -4,8 +4,9 @@
 const {Router}=require('express');
 const {createHash}=require('node:crypto');
 const { MAX_AFFILIATE_LEVELS, resolveAffiliateChain, commissionDistribution } = require('./affiliate-chain');
-module.exports=function checkoutUk({pool,auth,lerCatalogoPublico}){
+module.exports=function checkoutUk({pool,auth,lerCatalogoPublico,homologacao=false}){
  const router=Router(),wrap=fn=>(req,res,next)=>Promise.resolve().then(()=>fn(req,res,next)).catch(next);
+ const modoHomologacao=homologacao===true;
  const txt=(x,n=250)=>String(x??'').trim().slice(0,n);
  const money=n=>Math.round((Number(n)+Number.EPSILON)*100)/100;
  const uuid=x=>/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(x||''));
@@ -47,11 +48,18 @@ module.exports=function checkoutUk({pool,auth,lerCatalogoPublico}){
   const row=identidade?(await pool.query('SELECT afiliado_usuario,origem FROM checkout_uk.uk_atribuicoes WHERE identidade=$1 AND expira_em>now()',[identidade])).rows[0]:null;
   const urlAfiliado=String(body.afiliado||'').trim().toLowerCase();
   const urlRef=String(body.ref||'').trim().toLowerCase();
-  const afiliado=(urlAfiliado&&urlAfiliado!=='admin'?urlAfiliado:null)||(urlRef&&urlRef!=='admin'?urlRef:null)||(row?.afiliado_usuario&&String(row.afiliado_usuario).toLowerCase()!=='admin'?row.afiliado_usuario:null);
-  const cadeia=afiliado?await resolveAffiliateChain(afiliado,async ref=>(await pool.query('SELECT id,usuario,patrocinador_id FROM afiliados WHERE usuario=$1 OR lower(id)=$1 LIMIT 1',[String(ref).toLowerCase()])).rows[0]||null):[];
+  let afiliado=(urlAfiliado&&urlAfiliado!=='admin'?urlAfiliado:null)||(urlRef&&urlRef!=='admin'?urlRef:null)||(row?.afiliado_usuario&&String(row.afiliado_usuario).toLowerCase()!=='admin'?row.afiliado_usuario:null);
+  if (afiliado) {
+    const direto=(await pool.query("SELECT usuario,status FROM afiliados WHERE usuario=$1 OR lower(id)=$1 LIMIT 1",[afiliado])).rows[0];
+    if (!direto || !['ATIVO','APROVADO'].includes(String(direto.status || '').toUpperCase())) afiliado=null;
+    else afiliado=direto.usuario;
+  }
+  const cadeia=afiliado?await resolveAffiliateChain(afiliado,async ref=>(await pool.query('SELECT id,usuario,patrocinador_id,status FROM afiliados WHERE usuario=$1 OR lower(id)=$1 LIMIT 1',[String(ref).toLowerCase()])).rows[0]||null):[];
   const cfg=Object.fromEntries((await pool.query("SELECT chave,valor FROM config WHERE chave IN ('taxaComissao','taxaPatrocinador','taxaAvo')")).rows.map(x=>[x.chave,x.valor]));
-  const taxas={taxaComissao:Number(cfg.taxaComissao??30),taxaPatrocinador:Number(cfg.taxaPatrocinador??10),taxaAvo:Number(cfg.taxaAvo??10)};
-  return {ref:urlRef||'admin',afiliado:afiliado||'admin',origem:row?.origem||'loja',cadeia:cadeia.slice(0,MAX_AFFILIATE_LEVELS),comissoes:commissionDistribution(value,taxas,cadeia)};
+  const valores=['taxaComissao','taxaPatrocinador','taxaAvo'].map(chave=>cfg[chave]);
+  const configurada=valores.every(valor=>Number.isFinite(Number(valor))&&Number(valor)>=0)&&valores.reduce((total,valor)=>total+Number(valor),0)<=100;
+  const taxas={taxaComissao:Number(cfg.taxaComissao),taxaPatrocinador:Number(cfg.taxaPatrocinador),taxaAvo:Number(cfg.taxaAvo)};
+  return {ref:urlRef||'admin',afiliado:afiliado||'admin',origem:row?.origem||'loja',cadeia:cadeia.slice(0,MAX_AFFILIATE_LEVELS),comissoesDisponiveis:configurada,comissoes:configurada?commissionDistribution(value,taxas,cadeia):null};
  }
  async function calcular(req,b){const raw=inputList(b);const ids=Array.isArray(b?.carrinhoIds)?[...new Set(b.carrinhoIds.map(String))]:[];
   if(ids.length){if(ids.length>4000)throw Object.assign(Error('Seleção muito grande.'),{status:413});raw.push(...await getCartRows(req,ids))}
@@ -95,6 +103,36 @@ module.exports=function checkoutUk({pool,auth,lerCatalogoPublico}){
  router.post('/cotacao',wrap(async(req,res)=>{const data=await calcular(req,req.body);res.set('Cache-Control','no-store').json(data)}));
  // Autenticação obrigatória apenas para perfil e registro de rascunho.
  router.use(auth,(req,res,next)=>req.user&&['cliente','admin','afiliado'].includes(req.user.perfil)?next():res.status(401).json({erro:'Entre com uma conta da Uti Like para registrar o pedido.'}));
+ router.post('/simulacao',wrap(async(req,res)=>{
+  if(!modoHomologacao)return res.status(403).json({erro:'Compra simulada desabilitada neste ambiente.'});
+  if(req.user.perfil!=='admin')return res.status(403).json({erro:'Compra simulada exclusiva para administrador autorizado.'});
+  const rows=inputList(req.body),testRows=rows.filter(x=>x.produtoId==='produto-teste');
+  if(rows.length!==testRows.length||!testRows.length)return res.status(400).json({erro:'A simulaÃ§Ã£o aceita somente o Produto Teste validado pelo servidor.'});
+  const quantidade=testRows.reduce((total,item)=>total+item.quantidade,0);
+  if(!Number.isSafeInteger(quantidade)||quantidade<1||quantidade>99)return res.status(400).json({erro:'Quantidade invÃ¡lida para a simulaÃ§Ã£o.'});
+  const chave=txt(req.body?.chaveIdempotencia,60);
+  if(!uuid(chave))return res.status(400).json({erro:'Identificador de idempotÃªncia invÃ¡lido.'});
+  const total=money(100*quantidade),baseAtibuicao=await attribution(req,total,req.body||{});
+  const atribuicao={...baseAtibuicao,comissoesDisponiveis:false,comissoes:null};
+  const hipoteticas=req.body?.taxasHipoteticas&&typeof req.body.taxasHipoteticas==='object'?req.body.taxasHipoteticas:null;
+  let comissoesTeste=null;
+  if(hipoteticas){
+   const rates={taxaComissao:Number(hipoteticas.taxaComissao),taxaPatrocinador:Number(hipoteticas.taxaPatrocinador),taxaAvo:Number(hipoteticas.taxaAvo)};
+   const values=Object.values(rates);
+   if(values.some(value=>!Number.isFinite(value)||value<0||value>100)||values.reduce((sum,value)=>sum+value,0)>100)return res.status(400).json({erro:'Percentuais hipotÃ©ticos invÃ¡lidos.'});
+   comissoesTeste={baseComissionavel:total,percentuais:rates,resultado:commissionDistribution(total,rates,baseAtibuicao.cadeia)};
+  }
+  const db=await pool.connect();
+  try{
+   await db.query('BEGIN');
+   const old=await db.query('SELECT id,criado_em,atribuicao,comissoes_teste FROM public.checkout_simulacoes_homologacao WHERE chave_idempotencia=$1',[chave]);
+   if(old.rowCount){await db.query('COMMIT');return res.json({id:old.rows[0].id,event:'pagamento_simulado_aprovado',status:'pagamento_simulado_aprovado',teste:true,cobranca:false,duplicada:true,criadoEm:old.rows[0].criado_em,atribuicao:old.rows[0].atribuicao,comissoesTeste:old.rows[0].comissoes_teste,mensagem:'Pagamento simulado aprovado — ambiente de teste. Esta é uma compra de teste da Uti Like. Nenhum pagamento real foi realizado.'})}
+   const inserted=await db.query(`INSERT INTO public.checkout_simulacoes_homologacao(chave_idempotencia,usuario,produto_id,quantidade,valor_unitario,total,referencia,afiliado_usuario,atribuicao,comissoes_teste)
+    VALUES($1,$2,'produto-teste',$3,100,$4,$5,$6,$7::jsonb,$8::jsonb) RETURNING id,criado_em`,[chave,req.user.usuario,quantidade,total,atribuicao.ref,atribuicao.afiliado,JSON.stringify(atribuicao),comissoesTeste?JSON.stringify(comissoesTeste):null]);
+   await db.query('COMMIT');
+   return res.status(201).json({id:inserted.rows[0].id,event:'pagamento_simulado_aprovado',status:'pagamento_simulado_aprovado',teste:true,cobranca:false,criadoEm:inserted.rows[0].criado_em,produto:{id:'produto-teste',nome:'Produto Teste',quantidade,valorUnitario:100,total},atribuicao,comissoesTeste,mensagem:'Pagamento simulado aprovado — ambiente de teste. Esta é uma compra de teste da Uti Like. Nenhum pagamento real foi realizado.'});
+  }catch(error){await db.query('ROLLBACK').catch(()=>{});throw error}finally{db.release()}
+ }));
  router.get('/perfil',wrap(async(req,res)=>{
   const usuario=req.user.usuario,perfil=req.user.perfil;
   const own=(await pool.query('SELECT nome,email,telefone FROM checkout_uk.compradores_dados WHERE perfil=$1 AND usuario=$2',[perfil,usuario])).rows[0];
@@ -104,7 +142,7 @@ module.exports=function checkoutUk({pool,auth,lerCatalogoPublico}){
   let end=null;
   if(perfil==='cliente'&&existe.rows[0]?.tabela)end=(await pool.query('SELECT destinatario,cep,logradouro,numero,complemento,bairro,cidade,uf FROM public.vitrine_endereco_cliente_uk WHERE usuario=$1',[usuario])).rows[0]||null;
   else if(existe.rows[0]?.identidades&&existe.rows[0]?.enderecos)end=(await pool.query('SELECT e.destinatario,e.cep,e.logradouro,e.numero,e.complemento,e.bairro,e.cidade,e.uf FROM public.uk_enderecos e JOIN public.uk_identidades i ON i.id=e.identidade_id WHERE i.usuario=$1',[usuario])).rows[0]||null;
-  res.set('Cache-Control','no-store').json({perfil:p,endereco:end,modoTeste:process.env.CHECKOUT_UK_TEST_MODE==='true'});
+  res.set('Cache-Control','no-store').json({perfil:p,endereco:end,modoTeste:modoHomologacao&&req.user.perfil==='admin'});
  }));
  router.post('/pedido-teste',wrap(async(req,res)=>{
   if(process.env.CHECKOUT_UK_TEST_MODE!=='true')return res.status(403).json({erro:'Rascunhos de teste não habilitados no servidor. Nenhuma cobrança foi efetuada.'});

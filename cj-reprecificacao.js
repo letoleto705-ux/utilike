@@ -7,6 +7,8 @@
 const {Router}=require('express');
 const {getRate}=require('./cambio-awesome');
 const {getConfig,calc}=require('./precificacao-central');
+const {calculateProduct}=require('./affiliate-pricing');
+const {getActiveExtraCampaign}=require('./affiliate-extra');
 const {validarMargem,ensureCuradoria}=require('./cj-curadoria');
 
 const KEY_AGENDA='cj_reprecificacao_agenda_v1';
@@ -113,7 +115,7 @@ function createCJRepricing(pool,{call, safeMode = false}){
      return !termo||String(produto.nome||'').toLowerCase().includes(termo)||pid.toLowerCase().includes(termo);
    });
    const totals={total:list.length,consultados:0,risco:0,alterados:0,pendentes:0};
-   const cfg=await getConfig(pool);
+   const cfg=await getConfig(pool),extraCampaign=await getActiveExtraCampaign(pool).catch(()=>null),financeCfg={...cfg,comissaoExtra:extraCampaign?Number(extraCampaign.percentual_extra):0};
    for(const {produto} of list){const s=byId.get(String(produto.id));if(!s||!s.consultado_em||!['ok','aplicado'].includes(s.consulta_status)){totals.pendentes++;continue}
      totals.consultados++;if(isRisk(s,cfg))totals.risco++;
      if(Number(s.custo_brl)>Number(produto.custoFornecedor||0)+.009)totals.alterados++;
@@ -123,6 +125,8 @@ function createCJRepricing(pool,{call, safeMode = false}){
      modo,ultimaConsulta:run?{inicio:run.inicio,fim:run.fim,verificados:run.verificados,total:run.total}:null,
      itens:filtered.slice((page-1)*tamanho,page*tamanho).map(({produto,pid,meta})=>{
       const s=byId.get(String(produto.id)),d=meta.dados||{};
+      const custo=s?.custo_brl==null?null:Number(s.custo_brl),margem=s?.margem_percentual==null?null:Number(s.margem_percentual);
+      let financeiro=null;try{if(custo>0&&margem!=null)financeiro=calculateProduct({custoFornecedor:custo,margem},financeCfg,{extraAplicavel:Boolean(extraCampaign),beneficiarioDiretoElegivel:true})}catch{}
       return {id:String(produto.id),pid,vid:String(produto.cjVariantId||d.varianteSelecionada||s?.cj_vid||''),
        nome:String(produto.nome||'Produto CJ'),imagem:String(produto.imagem||''),
        urlCJ:safeUrl(s?.link_cj)||safeUrl(d.productUrl||d.productLink||d.url||produto.urlFornecedor),
@@ -130,12 +134,12 @@ function createCJRepricing(pool,{call, safeMode = false}){
        custoUSD:s?.custo_usd==null?null:Number(s.custo_usd),
        custoBRL:s?.custo_brl==null?null:Number(s.custo_brl),
        cambio:s?.cambio==null?null:Number(s.cambio),
-       margem:s?.margem_percentual==null?null:Number(s.margem_percentual),
+       margem,
        precoSugerido:s?.sugerido==null?null:Number(s.sugerido),
        status:s?.consulta_status||'aguardando',erro:s?.erro||null,
        estoqueBR:s?.estoque_brasil,estoqueInfo:s?.estoque_info||'Não informado pela CJ',
        consultadoEm:s?.consultado_em||null,
-       risco:s?isRisk(s,cfg):false};
+       risco:s?isRisk(s,cfg):false,financeiro,comissaoExtraAtiva:Boolean(extraCampaign),comissaoExtraPercentual:extraCampaign?Number(extraCampaign.percentual_extra):0,campanhaExtraId:extraCampaign?.id||null};
    })};
  }
  function isRisk(s,cfg){

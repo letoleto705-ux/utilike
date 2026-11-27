@@ -39,7 +39,7 @@
   </div>
   <div class="fi-tools" style="margin-top:11px"><div><button id="fiPesquisar" type="button" style="background:#1365b1">🔍 Consultar produtos</button> <span class="fi-muted">As categorias marcadas abaixo também serão usadas na consulta.</span></div><span id="fiCambio">Câmbio: aguardando</span></div>
   <div class="fi-stats"><div><span>Produtos encontrados</span><b id="fiEncontrados">0</b></div><div><span>Aprovados nesta consulta</span><b id="fiAprovados">0</b></div><div><span>Rejeitados nesta consulta</span><b id="fiRejeitados">0</b></div></div>
-  <div class="scroll"><table class="fi-table"><thead><tr><th>Produto / link CJ</th><th>Estoque / frete</th><th>Custo USD</th><th>Custo BRL</th><th>Margem individual (%)</th><th>Preço vitrine</th><th>Publicar?</th></tr></thead><tbody id="fiLinhas"><tr><td colspan="7" style="padding:20px">Clique em Consultar produtos. Nenhuma consulta à CJ foi feita nesta área ainda.</td></tr></tbody></table></div>
+  <div class="scroll"><table class="fi-table"><thead><tr><th>Produto / link CJ</th><th>Estoque / frete</th><th>Custo USD</th><th>Custo BRL</th><th>Custo bruto operacional</th><th>Margem individual (%)</th><th>Lucro comercial antes das comissões</th><th>Comissão direta</th><th>Comissão indireta 1</th><th>Comissão indireta 2</th><th>Comissão Extra</th><th>Lucro real previsto da empresa</th><th>Preço de vitrine</th><th>Publicar?</th></tr></thead><tbody id="fiLinhas"><tr><td colspan="14" style="padding:20px">Clique em Consultar produtos. Nenhuma consulta à CJ foi feita nesta área ainda.</td></tr></tbody></table></div>
   <div class="fi-tools" style="margin-top:12px"><span class="fi-muted" id="fiPaginacao">Nenhum resultado</span><span><button type="button" id="fiAnterior" style="background:#e9f0fa;color:#1f4d86">← Anterior</button><button type="button" id="fiProxima" style="background:#e9f0fa;color:#1f4d86">Próxima →</button></span></div>
   <div id="fiMensagem" class="fi-msg" role="status" aria-live="polite"></div>
   <details style="margin-top:12px"><summary style="font-weight:750;cursor:pointer">Regras da Precificação Central utilizadas (somente leitura)</summary><div id="fiRegras" class="fi-configuration" style="margin-top:8px">Carregando regras...</div><p class="fi-muted">O frete embutido é uma regra financeira, não uma cotação logística da CJ. O preço pode mudar com o câmbio e custos.</p></details>
@@ -99,12 +99,10 @@ const fUSD=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'USD'});
 const $fi=id=>document.getElementById(id);
 function fiValor(v,fmt){return v===null||v===undefined||!Number.isFinite(Number(v))?'—':fmt.format(Number(v))}
 function fiPreco(p){
- if(!fi.regras||!fi.cambio||p.custoUSD===null||p.margem===null||p.margem==='')return null;
- const m=Number(p.margem),r=fi.regras;
- const total=m+Number(r.reserva)+Number(r.taxaPagamento)+Number(r.tributos)+Number(r.reservaAfiliados)+Number(r.protecao);
- if(!Number.isFinite(total)||total>=100||m<0)return null;
- const custo=Math.ceil((Number(p.custoUSD)*fi.cambio-1e-9)*100)/100;
- return Math.ceil((((custo+Number(r.frete)+Number(r.despesaFixa))/(1-total/100))-1e-9)*100)/100;
+ return fiFinanceiro(p)?.precoVitrine||null;
+}
+function fiFinanceiro(p){
+ if(!fi.regras||!fi.cambio||p.custoUSD===null||p.margem===null||p.margem==='')return null;const r=fi.regras,m=Number(p.margem),custo=Math.round(Number(p.custoUSD)*fi.cambio*100)/100,base=custo+Number(r.frete||0)+Number(r.despesaFixa||0),reserva=base*(Number(r.reserva||0)+Number(r.protecao||0))/100,fees=(Number(r.taxaPagamento||0)+Number(r.tributos||0))/100;if(!Number.isFinite(m)||m<0||fees>=1)return null;const preco=Math.round((base+reserva)*(1+m/100)/(1-fees)*100)/100,operacional=Math.round((base+reserva+preco*fees)*100)/100,profit=Math.round((preco-operacional)*100)/100,d=Math.round(profit*Number(r.comissaoDireta||0))/100,i1=Math.round(profit*Number(r.comissaoIndireta1||0))/100,i2=Math.round(profit*Number(r.comissaoIndireta2||0))/100,e=r.comissaoExtraAtiva?Math.round(profit*Number(r.comissaoExtra||0))/100:0;return {precoVitrine:preco,custoBrutoOperacional:operacional,lucroComercialAntesComissoes:profit,comissaoDireta:d,comissaoIndireta1:i1,comissaoIndireta2:i2,comissaoExtra:e,lucroRealPrevistoEmpresa:Math.round((profit-d-i1-i2-e)*100)/100};
 }
 function fiFiltrados(){
  const o=$fi('fiOrigem').value,teto=Number($fi('fiTeto').value||0);
@@ -116,7 +114,7 @@ function fiAdd(parent,tag,content,className){const e=document.createElement(tag)
 function fiExibir(){
  const data=fiFiltrados(),totalPages=Math.max(1,Math.ceil(data.length/fi.porPagina));fi.pagina=Math.min(fi.pagina,totalPages-1);
  const list=data.slice(fi.pagina*fi.porPagina,(fi.pagina+1)*fi.porPagina),tb=$fi('fiLinhas');tb.replaceChildren();
- if(!list.length){const td=fiAdd(fiAdd(tb,'tr'),'td','Nenhum item encontrado com os filtros selecionados.');td.colSpan=7}
+ if(!list.length){const td=fiAdd(fiAdd(tb,'tr'),'td','Nenhum item encontrado com os filtros selecionados.');td.colSpan=14}
  for(const p of list){
    const tr=fiAdd(tb,'tr'),col=fiAdd(tr,'td'),flex=fiAdd(col,'div',undefined,'fi-product');
    if(p.imagem){const img=fiAdd(flex,'img',undefined,'fi-thumb');img.src=p.imagem;img.loading='lazy';img.referrerPolicy='no-referrer';img.alt='Imagem do produto';img.onerror=()=>{img.replaceWith(fiAdd(flex,'span','📦','fi-thumb fi-thumb-fallback'))}}else fiAdd(flex,'span','📦','fi-thumb fi-thumb-fallback');
@@ -126,8 +124,8 @@ function fiExibir(){
    const origin=fiAdd(tr,'td');fiAdd(origin,'strong',p.origemEstoque==='BR'?'Brasil confirmado':p.origemEstoque||'Origem não confirmada');fiAdd(origin,'div',p.frete||'Frete não cotado','fi-muted');
    fiAdd(tr,'td',fiValor(p.custoUSD,fUSD),'fi-money');fiAdd(tr,'td',fiValor(p.custoBRL,fBRL),'fi-money');
    const marginTd=fiAdd(tr,'td'),margin=fiAdd(marginTd,'input',undefined,'fi-input');margin.type='number';margin.step='0.1';margin.min='0';margin.max='99';margin.placeholder='Defina %';margin.value=p.margem===null?'':String(p.margem);margin.setAttribute('aria-label','Margem para '+p.nome);
-   const priceTd=fiAdd(tr,'td',fiValor(fiPreco(p),fBRL),'fi-money');
-   margin.oninput=()=>{p.margem=margin.value===''?null:Number(margin.value);priceTd.textContent=fiValor(fiPreco(p),fBRL)};
+   const cells={};for(const key of ['custoBrutoOperacional','lucroComercialAntesComissoes','comissaoDireta','comissaoIndireta1','comissaoIndireta2','comissaoExtra','lucroRealPrevistoEmpresa'])cells[key]=fiAdd(tr,'td',fiValor(p.financeiro?.[key],fBRL),'fi-money');const priceTd=fiAdd(tr,'td',fiValor(fiPreco(p),fBRL),'fi-money');
+   margin.oninput=()=>{p.margem=margin.value===''?null:Number(margin.value);const f=fiFinanceiro(p);for(const key of Object.keys(cells))cells[key].textContent=fiValor(f?.[key],fBRL);priceTd.textContent=fiValor(f?.precoVitrine,fBRL)};
    const act=fiAdd(tr,'td'),buttons=fiAdd(act,'div',undefined,'fi-actions');
    const yes=fiAdd(buttons,'button','✓','fi-ok'+(p.decisao==='aprovado'?' fi-chosen':''));yes.type='button';yes.title='Aprovar/importar individualmente';yes.setAttribute('aria-label','Aprovar '+p.nome);
    const no=fiAdd(buttons,'button','✕','fi-no'+(p.decisao==='rejeitado'?' fi-denied':''));no.type='button';no.title='Rejeitar individualmente';no.setAttribute('aria-label','Rejeitar '+p.nome);
@@ -159,7 +157,7 @@ async function fiBuscar(){
    const d=await api('/gerencial/previsualizar',{method:'POST',body:JSON.stringify(body)});
    fi.itens=d.itens||[];fi.cambio=Number(d.cambio.taxa);fi.regras=d.regras;
    fi.pagina=0;$fi('fiCambio').textContent='USD/BRL: '+fi.cambio.toFixed(4)+' · '+d.cambio.fonte;
-   const names={frete:'Frete embutido R$',reserva:'Reserva %',taxaPagamento:'Taxa pagamento %',tributos:'Tributos %',reservaAfiliados:'Afiliados %',despesaFixa:'Despesa fixa R$',protecao:'Proteção %'};
+   const names={frete:'Frete embutido R$',reserva:'Reserva %',taxaPagamento:'Taxa pagamento %',tributos:'Tributos %',comissaoDireta:'Comissão direta %',comissaoIndireta1:'Comissão indireta 1 %',comissaoIndireta2:'Comissão indireta 2 %',comissaoExtra:'Comissão Extra %',despesaFixa:'Despesa fixa R$',protecao:'Proteção %'};
    const holder=$fi('fiRegras');holder.replaceChildren();for(const [k,label] of Object.entries(names))fiAdd(holder,'span',label+': '+d.regras[k]);
    $fi('fiMensagem').textContent=`${fi.itens.length} produto(s) recebidos. ${d.aviso||''}`+(d.erros?.length?'\nErros CJ: '+d.erros.join('; '):'');
    fiExibir();

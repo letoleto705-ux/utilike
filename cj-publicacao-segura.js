@@ -72,10 +72,20 @@ function produtoPublico(produto, registro) {
   return p;
 }
 /** Verificação read-only em TODA requisição pública, inclusive produtos antigos em config.produtos. */
+async function possuiCamposPublicacaoCJ(pool) {
+  const result = await pool.query(`SELECT column_name
+    FROM information_schema.columns
+    WHERE table_schema='public' AND table_name='cj_produtos'
+      AND column_name = ANY($1::text[])`, [['status_traducao', 'traduzido_em', 'descricao_ptbr']]);
+  return result.rows.length === 3;
+}
 async function filtrarCatalogoPublicoCJ(pool, catalogo) {
   if (!Array.isArray(catalogo)) return [];
   const ids = [...new Set(catalogo.filter(ehCJ).map(idCJ).filter(Boolean))];
   if (!ids.length) return catalogo;
+  // Sem os campos de tradução, não há prova suficiente para publicar CJ.
+  // Retorna somente itens não-CJ, evitando 500 por incompatibilidade local.
+  if (!(await possuiCamposPublicacaoCJ(pool))) return catalogo.filter(produto => !ehCJ(produto));
   await ensureCuradoria(pool);
   const result = await pool.query(`SELECT c.id_externo, c.nome_ptbr, c.descricao_ptbr, c.status_traducao,
      c.traduzido_em, c.status, c.preco_brl, c.imagem

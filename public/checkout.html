@@ -47,6 +47,15 @@
 #checkoutLoginLink[hidden]{display:none}
 @media(max-width:800px){#cartItems{max-height:min(335px,42vh)}#recommendations{max-height:min(370px,46vh);grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.uk-contact-grid{grid-template-columns:minmax(0,1fr)}.uk-contact-grid label:last-child{grid-column:auto}}
 @media(max-width:380px){#recommendations .rec{padding:6px}#recommendations .rec-img{height:90px}}
+/* Valores monetarios: o nÃºmero Ã© uma unidade visual, inclusive em telas estreitas. */
+.summary-row,.summary-total{min-width:0}
+.summary-row span:first-child,.summary-total span{min-width:0;overflow-wrap:anywhere}
+.summary-row strong,.summary-total strong,.product-footer .price,.bottom-total strong{white-space:nowrap;display:inline-block;flex:0 0 auto;font-variant-numeric:tabular-nums}
+.summary-total strong{font-size:clamp(20px,3vw,26px)}
+.simulation-rates{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.simulation-rates label{display:grid;gap:4px;font-size:12px;font-weight:700}
+.simulation-rates input{width:100%;min-width:0;border:1px solid #ccdbea;border-radius:8px;padding:8px}
+@media(max-width:600px){.simulation-rates{grid-template-columns:1fr}.summary-total{align-items:flex-start}.summary-total strong{font-size:22px}}
 </style>
 <style>.product-visual img{width:100%;height:100%;object-fit:contain}.contact-grid label{display:block}.checkout-grid{align-items:start}@media(max-width:600px){.contact-grid{grid-template-columns:1fr!important}}.checkout-btn:disabled{opacity:.65}</style><style>@media(max-width:600px){.checkout-address-fields{grid-template-columns:1fr!important}}.rec-img img{width:100%;height:100%;object-fit:contain}#profileMessage{font-size:12px} .modal .modal-receipt div{display:flex;justify-content:space-between;gap:12px;padding:5px}</style>
 <style>
@@ -123,4 +132,5 @@
 <div aria-label="Resumo de produtos; frete ainda não cotado" class="mobile-bottom"><div class="bottom-total"><small>Total dos produtos</small><strong id="mobileTotal">R$ 0,00</strong></div><button class="checkout-btn" disabled="" id="mobileFinish" type="button">Finalizar compra</button></div>
 <div aria-live="polite" class="toast" id="toast" role="status"></div>
 <div aria-label="Pedido de teste registrado" aria-modal="true" class="modal" id="demoModal" role="dialog"><div class="modal-box"><div class="modal-graphic">✓</div><h2>Pedido em preparação</h2><p>Não houve cobrança nem solicitação ao fornecedor.</p><div class="modal-receipt" id="modalReceipt"></div><button class="blue-btn" id="closeModal" type="button">Voltar ao checkout</button></div></div><script src="vitrine-uk.js"></script><script src="checkout-uk.js"></script></body>
+<script src="checkout-simulacao.js"></script>
 </html>

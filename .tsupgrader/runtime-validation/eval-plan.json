@@ -1,0 +1,27 @@
+{
+  "generatedAt": "2026-11-27T00:00:00-03:00",
+  "generatedOnPlatform": "win32",
+  "projectType": "server",
+  "setup": [],
+  "assertions": [
+    {
+      "name": "project-syntax-check",
+      "kind": "process",
+      "command": "npm.cmd",
+      "args": ["run", "check"],
+      "verificationMethod": "exit-code",
+      "expected": "0",
+      "timeoutSeconds": 120
+    },
+    {
+      "name": "local-health-endpoint",
+      "kind": "http-probe",
+      "startCommand": "npm.cmd",
+      "startArgs": ["run", "start"],
+      "url": "http://localhost:3000/api/saude",
+      "verificationMethod": "http-status",
+      "expected": "200",
+      "timeoutSeconds": 60
+    }
+  ]
+}

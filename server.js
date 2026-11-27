@@ -18,9 +18,6 @@ if (!DATABASE_URL || !JWT_SECRET || !ADMIN_SENHA) {
 }
 
 // ===== Regras padrÃ£o de comissÃ£o =====
-const TAXA_COMISSAO_PADRAO = 30;
-const TAXA_PATROCINADOR_PADRAO = 10;
-const TAXA_AVO_PADRAO = 10;
 const VALOR_MINIMO_SAQUE_PADRAO = 50;
 const MAX_PARCELAS_CARTAO = 12;
 
@@ -121,6 +118,17 @@ const paraWhatsApp = t => { const d = soDigitos(t); return d.length === 10 || d.
 const gerarToken = (usuario, perfil, trocar = false) => jwt.sign({ usuario, perfil, trocar }, JWT_SECRET, { expiresIn: trocar ? '1h' : '7d' });
 const dadosUsuario = (row, perfil) => ({ usuario: row.usuario, nome: row.nome, email: row.email, cpf: row.cpf, pix: row.pix, telefone: row.telefone || '', perfil });
 const wrap = fn => (req, res, next) => fn(req, res, next).catch(next);
+const sessoesRevogadas = new Map();
+function revogarSessao(token) {
+  if (!token) return;
+  try { const payload = jwt.decode(token); sessoesRevogadas.set(hash256(token).toString('hex'), Number(payload?.exp || 0) * 1000 || Date.now() + 7 * 86400000); } catch (_) { /* token inválido já não autoriza nada */ }
+}
+function sessaoRevogada(token) {
+  const chave = hash256(token || '').toString('hex'), expira = sessoesRevogadas.get(chave);
+  if (!expira) return false;
+  if (expira <= Date.now()) { sessoesRevogadas.delete(chave); return false; }
+  return true;
+}
 
 async function lerConfig(chave, padrao) {
   const r = await q('SELECT valor FROM config WHERE chave = $1', [chave]);
@@ -134,24 +142,17 @@ async function gravarConfig(chave, valor, client = pool) {
 }
 
 async function lerTaxas(client = pool) {
-  await client.query(`INSERT INTO config (chave, valor) VALUES
-    ('taxaComissao', $1::jsonb),
-    ('taxaPatrocinador', $2::jsonb),
-    ('taxaAvo', $3::jsonb)
-    ON CONFLICT (chave) DO NOTHING`,
-  [
-    JSON.stringify(TAXA_COMISSAO_PADRAO),
-    JSON.stringify(TAXA_PATROCINADOR_PADRAO),
-    JSON.stringify(TAXA_AVO_PADRAO)
-  ]);
   const resultado = await client.query(
     "SELECT chave, valor FROM config WHERE chave IN ('taxaComissao', 'taxaPatrocinador', 'taxaAvo')"
   );
   const configuracoes = Object.fromEntries(resultado.rows.map(({ chave, valor }) => [chave, valor]));
-  const direta = Number(configuracoes.taxaComissao ?? TAXA_COMISSAO_PADRAO);
-  const patrocinador = Number(configuracoes.taxaPatrocinador ?? TAXA_PATROCINADOR_PADRAO);
-  const avo = Number(configuracoes.taxaAvo ?? TAXA_AVO_PADRAO);
+  const valores = ['taxaComissao', 'taxaPatrocinador', 'taxaAvo'].map(chave => configuracoes[chave]);
+  const configurada = valores.every(valor => Number.isFinite(Number(valor)) && Number(valor) >= 0)
+    && valores.reduce((total, valor) => total + Number(valor), 0) <= 100;
+  if (!configurada) return { configurada: false, taxaComissao: null, taxaPatrocinador: null, taxaAvo: null, taxaCentral: null };
+  const [direta, patrocinador, avo] = valores.map(Number);
   return {
+    configurada: true,
     taxaComissao: direta,
     taxaPatrocinador: patrocinador,
     taxaAvo: avo,
@@ -314,7 +315,6 @@ function arvoreOrdenada(lista) {
   const saida = [];
   const visitar = (af, nivel) => {
     if (visitados.has(af.usuario)) return;
-    if (nivel > MAX_AFFILIATE_LEVELS) return;
     visitados.add(af.usuario);
     saida.push({ ...af, nivel });
     lista.filter(f => ehFilhoDe(f, af)).forEach(f => visitar(f, nivel + 1));
@@ -468,10 +468,40 @@ function atribuirCookieLogin(req,res,token){cookieUK(req,res,'uk_sessao',token)}
 // A autorizaÃ§Ã£o real de aÃ§Ãµes privadas ainda passa pelo middleware auth.
 app.use('/api/uk',(req,res,next)=>{
  const t=lerCookieUK(req,'uk_sessao');if(!t)return next();
- try{req.user=jwt.verify(t,JWT_SECRET);if(req.user.trocar)req.user=null}catch{req.user=null}
+ try{if(sessaoRevogada(t))return next();req.user=jwt.verify(t,JWT_SECRET);if(req.user.trocar)req.user=null}catch{req.user=null}
  next();
 });
 
+function paginaAutenticada(perfis) {
+  return (req, res, next) => {
+    const token = lerCookieUK(req, 'uk_sessao');
+    let user;
+    try { user = jwt.verify(token, JWT_SECRET); } catch (_) {
+      res.set('Cache-Control', 'no-store');
+      return res.redirect('/login.html?retorno=' + encodeURIComponent(path.basename(req.path, '.html')));
+    }
+    if (user.trocar || !perfis.includes(user.perfil)) {
+      res.set('Cache-Control', 'no-store');
+      return res.status(user.trocar ? 403 : 403).send('Acesso não autorizado.');
+    }
+    if (user.perfil === 'admin') return next();
+    const tabela = user.perfil === 'afiliado' ? 'afiliados' : 'contas';
+    const sql = user.perfil === 'afiliado'
+      ? `SELECT 1 FROM ${tabela} WHERE usuario=$1 AND upper(status) IN ('APROVADO','ATIVO')`
+      : `SELECT 1 FROM ${tabela} WHERE usuario=$1`;
+    q(sql, [norm(user.usuario)]).then(result => {
+      if (!result.rowCount) return res.status(403).send('Acesso não autorizado.');
+      next();
+    }).catch(next);
+  };
+}
+
+// Documentos privados passam pelo mesmo portão de sessão das APIs.
+app.get('/campanhas.html', paginaAutenticada(['admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', 'campanhas.html')));
+app.get('/comissoes.html', paginaAutenticada(['afiliado', 'admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', 'comissoes.html')));
+app.get('/afiliados.html', paginaAutenticada(['afiliado', 'admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', 'afiliados.html')));
+app.get(['/admin.html', '/admin_operacoes.html', '/cronjob.html', '/gerencia-afiliados.html', '/notificacoes.html'], paginaAutenticada(['admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', path.basename(req.path))));
+app.get('/minhas-notificacoes.html', paginaAutenticada(['cliente', 'afiliado', 'admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', 'minhas-notificacoes.html')));
 app.use('/imagens', express.static(path.join(__dirname, 'public', 'imagens')));
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -490,7 +520,9 @@ function auth(req, res, next) {
   const h = req.headers.authorization || '';
   const cookieToken=lerCookieUK(req,'uk_sessao');
   try {
-    try{req.user = jwt.verify(h.startsWith('Bearer ') ? h.slice(7) : cookieToken, JWT_SECRET)}catch(e){if(!cookieToken)throw e;req.user=jwt.verify(cookieToken,JWT_SECRET)}
+    const presented=h.startsWith('Bearer ') ? h.slice(7) : cookieToken;
+    if (sessaoRevogada(presented)) return res.status(401).json({ erro: 'Sessão encerrada. Faça login novamente.' });
+    try{req.user = jwt.verify(presented, JWT_SECRET)}catch(e){if(!cookieToken||sessaoRevogada(cookieToken))throw e;req.user=jwt.verify(cookieToken,JWT_SECRET)}
   } catch (e) {
     return res.status(401).json({ erro: 'SessÃ£o expirada. FaÃ§a login novamente.' });
   }
@@ -559,6 +591,7 @@ app.post('/api/registrar', limitarTentativas, wrap(async (req, res) => {
   const nome = txt(req.body.nome, 100), email = txt(req.body.email, 120);
   const cpf = txt(req.body.cpf, 20), pix = txt(req.body.pix, 100);
   const telefone = soDigitos(req.body.telefone);
+  const termosAceitos = req.body.termosAceitos === true || String(req.body.termosAceitos || '').toLowerCase() === 'true';
   const senha = String(req.body.senha || '');
   const perfil = req.body.perfil || 'cliente';
 
@@ -568,6 +601,7 @@ app.post('/api/registrar', limitarTentativas, wrap(async (req, res) => {
   if (!RE_EMAIL.test(email)) return res.status(400).json({ erro: 'Informe um e-mail vÃ¡lido.' });
   if (!cpf || !RE_CPF.test(cpf)) return res.status(400).json({ erro: 'Informe um CPF vÃ¡lido.' });
   if (perfil === 'afiliado' && !pix) return res.status(400).json({ erro: 'Informe uma chave Pix.' });
+  if (perfil === 'afiliado' && !termosAceitos) return res.status(400).json({ erro: 'Leia e aceite os termos do programa de afiliados.' });
   if (senha.length < 6) return res.status(400).json({ erro: 'A senha precisa ter pelo menos 6 caracteres.' });
   if (usuario === ADMIN_USUARIO) return res.status(409).json({ erro: 'Este usuÃ¡rio jÃ¡ existe.' });
 
@@ -580,6 +614,14 @@ app.post('/api/registrar', limitarTentativas, wrap(async (req, res) => {
       return res.status(409).json({ erro: 'Este usuÃ¡rio jÃ¡ existe.' });
     }
 
+    if (perfil === 'afiliado') {
+      const cpfNormalizado = soDigitos(cpf);
+      const cpfUsado = await client.query("SELECT id,usuario,status FROM afiliados WHERE regexp_replace(cpf,'\\D','','g')=$1 LIMIT 1", [cpfNormalizado]);
+      if (cpfUsado.rowCount) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ erro: 'Este CPF já possui uma participação de afiliado. O reingresso exige análise administrativa e um novo identificador.' });
+      }
+    }
     const senhaHash = await bcrypt.hash(senha, 10);
     const pixConta = perfil === 'afiliado' ? pix : '';
     const contaInserida = await client.query('INSERT INTO contas (usuario, nome, email, cpf, pix, telefone, senha_hash) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING usuario',
@@ -589,34 +631,33 @@ app.post('/api/registrar', limitarTentativas, wrap(async (req, res) => {
     if (perfil === 'afiliado') {
       let patrocinadorId = 'admin', patrocinadorUsuario = null;
       const refCookie=(()=>{
-        for(const [nome,tipo] of [['uk_convite','convite']]){
-          try{const x=jwt.verify(lerCookieUK(req,nome),JWT_SECRET);if(x.tipo===tipo&&x.exp>Date.now())return x.usuario}catch{}
+        for(const [nome,tipo] of [['uk_convite','convite'],['uk_indicacao','indicacao']]){
+          try{const x=jwt.verify(lerCookieUK(req,nome),JWT_SECRET);if(x.tipo===tipo&&x.exp*1000>Date.now())return x.usuario}catch{}
         }
         return null;
       })();
       const indicador = normUsuario(req.body.afiliado || ((req.body.ref || '') !== 'admin' ? req.body.ref : '') || refCookie || req.body.indicador);
       if (indicador && indicador !== 'admin' && indicador !== usuario) {
-        const pai = (await client.query('SELECT id, usuario FROM afiliados WHERE usuario = $1', [indicador])).rows[0];
-        if (pai) {
-          if (await profundidadeDoPatrocinador(pai.id, client) >= MAX_AFFILIATE_LEVELS) {
-            await client.query('ROLLBACK');
-            return res.status(400).json({ erro: 'A rede de afiliados permite no mÃ¡ximo 3 nÃ­veis.' });
-          }
-          patrocinadorId = pai.id;
-          patrocinadorUsuario = pai.usuario;
+        const pai = (await client.query('SELECT id, usuario, status FROM afiliados WHERE usuario = $1', [indicador])).rows[0];
+        if (!pai || !['APROVADO', 'ATIVO'].includes(String(pai.status || '').toUpperCase())) {
+          await client.query('ROLLBACK');
+          return res.status(400).json({ erro: 'O patrocinador informado não está habilitado.' });
         }
+        patrocinadorId = pai.id;
+        patrocinadorUsuario = pai.usuario;
       }
       const id = 'AF-' + usuario.toUpperCase();
-      const afiliadoInserido = await client.query(`INSERT INTO afiliados (id, usuario, nome, email, cpf, pix, telefone, senha_hash, patrocinador_id, status, aprovacao_ate)
-                          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'PENDENTE',now()+interval '72 hours') RETURNING usuario`,
-        [id, usuario, nome, email, cpf, pix, telefone, senhaHash, patrocinadorId]);
+      const afiliadoInserido = await client.query(`INSERT INTO afiliados (id, usuario, nome, email, cpf, pix, telefone, senha_hash, patrocinador_id, status, solicitacao_em, patrocinador_origem, patrocinador_registrado_em, termos_versao, termos_aceitos_em)
+                          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'EM_ANALISE',now(),$10,now(),'afiliados-v1',now()) RETURNING usuario`,
+        [id, usuario, nome, email, cpf, pix, telefone, senhaHash, patrocinadorId, patrocinadorUsuario ? 'referencia_validada' : 'central']);
       exigirUmaLinhaPersistida(afiliadoInserido, 'afiliados');
+      await client.query(`INSERT INTO afiliado_termos_aceites(afiliado_id,usuario,versao,evidencia) VALUES($1,$2,$3,$4) ON CONFLICT(afiliado_id,versao) DO NOTHING`, [id, usuario, 'afiliados-v1', 'aceite registrado no cadastro']);
       await client.query('COMMIT');
-      const tokenCadastro=gerarToken(usuario,'afiliado');atribuirCookieLogin(req,res,tokenCadastro);return res.json({
+      const tokenCadastro=gerarToken(usuario,'cliente');atribuirCookieLogin(req,res,tokenCadastro);return res.json({
         token: tokenCadastro,
-        user: dadosUsuario({ usuario, nome, email, cpf, pix, telefone }, 'afiliado'),
-      id, patrocinadorId, patrocinadorUsuario, status: 'PENDENTE', aprovacaoAte: new Date(Date.now()+72*60*60*1000).toISOString(),
-      mensagem: 'Cadastro recebido. Aguarde a aprovaÃ§Ã£o da administraÃ§Ã£o em atÃ© 72 horas.'
+        user: { ...dadosUsuario({ usuario, nome, email, cpf, pix, telefone }, 'cliente'), afiliacaoStatus: 'em_analise' },
+      id, patrocinadorId, patrocinadorUsuario, status: 'EM_ANALISE',
+      mensagem: 'Cadastro realizado com sucesso! Sua solicitação de afiliação está em análise pela Central Uti Like.'
       });
     }
 
@@ -651,16 +692,16 @@ app.post('/api/login', limitarTentativas, wrap(async (req, res) => {
   if (!row || !(await bcrypt.compare(senha, row.senha_hash))) {
     return res.status(401).json({ erro: 'UsuÃ¡rio ou senha incorretos.' });
   }
-  if (perfil === 'afiliado' && String(row.status || 'APROVADO').toUpperCase() !== 'APROVADO') {
-    return res.status(403).json({ erro: 'Cadastro de afiliado pendente de aprovaÃ§Ã£o da administraÃ§Ã£o em atÃ© 72 horas.', status: row.status || 'PENDENTE', aprovacaoAte: row.aprovacao_ate || null });
-  }
+  const statusAfiliacao = String(row.status || 'APROVADO').toUpperCase();
+  const afiliadoAtivo = ['APROVADO', 'ATIVO'].includes(statusAfiliacao);
 
   const flag = (await q('SELECT trocar_senha, temp_expira FROM contas WHERE usuario = $1', [row.usuario])).rows[0] || {};
   const trocar = !!flag.trocar_senha;
   if (trocar && flag.temp_expira && new Date(flag.temp_expira) < new Date()) {
     return res.status(401).json({ erro: 'Senha temporÃ¡ria expirada.' });
   }
-  const tokenLogin=gerarToken(row.usuario,perfil,trocar);atribuirCookieLogin(req,res,tokenLogin);res.json({ token:tokenLogin, trocarSenha:trocar, user:dadosUsuario(row,perfil) });
+  const perfilLogin = perfil === 'afiliado' && afiliadoAtivo ? 'afiliado' : 'cliente';
+  const tokenLogin=gerarToken(row.usuario,perfilLogin,trocar);atribuirCookieLogin(req,res,tokenLogin);res.json({ token:tokenLogin, trocarSenha:trocar, user:{ ...dadosUsuario(row,perfilLogin), ...(perfil === 'afiliado' ? { afiliacaoStatus: afiliadoAtivo ? 'ativo' : 'em_analise' } : {}) } });
 }));
 
 app.post('/api/afiliar', auth, wrap(async (req, res) => {
@@ -669,11 +710,13 @@ app.post('/api/afiliar', auth, wrap(async (req, res) => {
   const nome = txt(req.body.nome, 100), email = txt(req.body.email, 120);
   const cpf = txt(req.body.cpf, 20), pix = txt(req.body.pix, 100);
   const telefone = soDigitos(req.body.telefone);
+  const termosAceitos = req.body.termosAceitos === true || String(req.body.termosAceitos || '').toLowerCase() === 'true';
 
   if (!nome || !semTags(nome)) return res.status(400).json({ erro: 'Informe um nome vÃ¡lido.' });
   if (!RE_EMAIL.test(email)) return res.status(400).json({ erro: 'Informe um e-mail vÃ¡lido.' });
   if (!cpf || !RE_CPF.test(cpf)) return res.status(400).json({ erro: 'Informe um CPF vÃ¡lido.' });
   if (!pix || !RE_PIX.test(pix)) return res.status(400).json({ erro: 'Informe uma chave Pix vÃ¡lida.' });
+  if (!termosAceitos) return res.status(400).json({ erro: 'Leia e aceite os termos do programa de afiliados.' });
 
   const client = await pool.connect();
   try {
@@ -684,6 +727,12 @@ app.post('/api/afiliar', auth, wrap(async (req, res) => {
       return res.status(404).json({ erro: 'Conta nÃ£o encontrada.' });
     }
 
+    const cpfNormalizado = soDigitos(cpf);
+    const cpfUsado = await client.query("SELECT id,usuario,status FROM afiliados WHERE regexp_replace(cpf,'\\D','','g')=$1 AND usuario<>$2 LIMIT 1", [cpfNormalizado, usuario]);
+    if (cpfUsado.rowCount) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ erro: 'Este CPF já possui outra participação de afiliado. O reingresso deve ser autorizado pela Central.' });
+    }
     await client.query('UPDATE contas SET telefone = $2 WHERE usuario = $1', [usuario, telefone]);
     const existente = (await client.query('SELECT * FROM afiliados WHERE usuario = $1 FOR UPDATE', [usuario])).rows[0];
 
@@ -698,32 +747,31 @@ app.post('/api/afiliar', auth, wrap(async (req, res) => {
     }
 
     let patrocinadorId = 'admin', patrocinadorUsuario = null;
-    const refCookie=(()=>{
-        for(const [nome,tipo] of [['uk_convite','convite']]){
-          try{const x=jwt.verify(lerCookieUK(req,nome),JWT_SECRET);if(x.tipo===tipo&&x.exp>Date.now())return x.usuario}catch{}
+      const refCookie=(()=>{
+        for(const [nome,tipo] of [['uk_convite','convite'],['uk_indicacao','indicacao']]){
+          try{const x=jwt.verify(lerCookieUK(req,nome),JWT_SECRET);if(x.tipo===tipo&&x.exp*1000>Date.now())return x.usuario}catch{}
         }
         return null;
       })();
       const indicador = normUsuario(req.body.afiliado || ((req.body.ref || '') !== 'admin' ? req.body.ref : '') || refCookie || req.body.indicador);
     if (indicador && indicador !== 'admin' && indicador !== usuario) {
-      const pai = (await client.query('SELECT id, usuario FROM afiliados WHERE usuario = $1', [indicador])).rows[0];
-      if (pai) {
-        if (await profundidadeDoPatrocinador(pai.id, client) >= MAX_AFFILIATE_LEVELS) {
-          await client.query('ROLLBACK');
-          return res.status(400).json({ erro: 'A rede de afiliados permite no mÃ¡ximo 3 nÃ­veis.' });
-        }
-        patrocinadorId = pai.id; patrocinadorUsuario = pai.usuario;
+      const pai = (await client.query('SELECT id, usuario, status FROM afiliados WHERE usuario = $1', [indicador])).rows[0];
+      if (!pai || !['APROVADO', 'ATIVO'].includes(String(pai.status || '').toUpperCase())) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ erro: 'O patrocinador informado não está habilitado.' });
       }
+      patrocinadorId = pai.id; patrocinadorUsuario = pai.usuario;
     }
 
     const id = 'AF-' + usuario.toUpperCase();
-    const afiliadoInserido = await client.query(`INSERT INTO afiliados (id, usuario, nome, email, cpf, pix, telefone, senha_hash, patrocinador_id, status, aprovacao_ate)
-                        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'PENDENTE',now()+interval '72 hours') RETURNING usuario`,
-      [id, usuario, nome, email, cpf, pix, telefone, conta.senha_hash, patrocinadorId]);
+    const afiliadoInserido = await client.query(`INSERT INTO afiliados (id, usuario, nome, email, cpf, pix, telefone, senha_hash, patrocinador_id, status, solicitacao_em, patrocinador_origem, patrocinador_registrado_em, termos_versao, termos_aceitos_em)
+                        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'EM_ANALISE',now(),$10,now(),'afiliados-v1',now()) RETURNING usuario`,
+      [id, usuario, nome, email, cpf, pix, telefone, conta.senha_hash, patrocinadorId, patrocinadorUsuario ? 'referencia_validada' : 'central']);
     exigirUmaLinhaPersistida(afiliadoInserido, 'afiliados');
+    await client.query(`INSERT INTO afiliado_termos_aceites(afiliado_id,usuario,versao,evidencia) VALUES($1,$2,$3,$4) ON CONFLICT(afiliado_id,versao) DO NOTHING`, [id, usuario, 'afiliados-v1', 'aceite registrado no cadastro']);
     await client.query('COMMIT');
-    res.json({ ok: true, id, patrocinadorId, patrocinadorUsuario, status: 'PENDENTE',
-      mensagem: 'Cadastro recebido. Aguarde a aprovaÃ§Ã£o da administraÃ§Ã£o em atÃ© 72 horas.' });
+    res.json({ ok: true, id, patrocinadorId, patrocinadorUsuario, status: 'EM_ANALISE',
+      mensagem: 'Sua solicitação de afiliação está em análise pela Central Uti Like.' });
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;
@@ -775,34 +823,24 @@ app.get('/api/rede', auth, wrap(async (req, res) => {
   const eu = lista.find(a => a.usuario === req.user.usuario);
   if (!eu) return res.status(404).json({ erro: 'VocÃª ainda nÃ£o Ã© afiliado.' });
   const pai = lista.find(p => p !== eu && ehFilhoDe(eu, p));
+  const avo = pai ? lista.find(p => p !== pai && ehFilhoDe(pai, p)) : null;
+  const filhosNivel1 = lista.filter(f => ehFilhoDe(f, eu));
+  const filhosNivel2 = lista.filter(f => filhosNivel1.some(p => ehFilhoDe(f, p)));
   const ganhos = (await q(`SELECT afiliado_usuario AS u, sum(comissao_patrocinador) AS total
       FROM pedidos WHERE status = 'pago' AND patrocinador_usuario = $1 GROUP BY 1`, [eu.usuario])).rows;
-  const filhos = lista.filter(f => ehFilhoDe(f, eu)).map(f => ({
-    usuario: f.usuario, nome: f.nome, criadoEm: f.criadoEm, vendas: f.vendasDiretas,
+  const filhos = [...filhosNivel1, ...filhosNivel2].map(f => ({
+    usuario: f.usuario, nome: f.nome, id: f.id, nivel: filhosNivel1.includes(f) ? 1 : 2, criadoEm: f.criadoEm, vendas: f.vendasDiretas,
+    patrocinadorUsuario: f.patrocinadorUsuario, patrocinadorNome: f.patrocinadorNome,
     minhaComissao: dinheiro((ganhos.find(g => g.u === f.usuario) || {}).total)
   }));
-  const extrato = (await q(`SELECT pedido_id, produto_nome, data, geracao, valor, situacao
-    FROM (
-      SELECT id AS pedido_id, produto_nome, pago_em AS data, 'Direta' AS geracao,
-        comissao AS valor, status_comissao_direta AS situacao
-      FROM pedidos
-      WHERE status = 'pago' AND afiliado_usuario = $1 AND comissao > 0
-      UNION ALL
-      SELECT id AS pedido_id, produto_nome, pago_em AS data, 'Pai' AS geracao,
-        comissao_patrocinador AS valor, status_comissao_patrocinador AS situacao
-      FROM pedidos
-      WHERE status = 'pago' AND patrocinador_usuario = $1 AND comissao_patrocinador > 0
-      UNION ALL
-      SELECT id AS pedido_id, produto_nome, pago_em AS data, 'AvÃ´' AS geracao,
-        comissao_avo AS valor, status_comissao_avo AS situacao
-      FROM pedidos
-      WHERE status = 'pago' AND avo_usuario = $1 AND comissao_avo > 0
-    ) comissoes
-    ORDER BY data DESC NULLS LAST, pedido_id DESC`, [eu.usuario])).rows.map(item => ({
+  const extrato = (await q(`SELECT id AS pedido_id, produto_nome, pago_em AS data,
+      comissao AS valor, status_comissao_direta AS situacao
+    FROM pedidos WHERE status = 'pago' AND afiliado_usuario = $1 AND comissao > 0
+    ORDER BY pago_em DESC NULLS LAST, id DESC`, [eu.usuario])).rows.map(item => ({
     pedidoId: item.pedido_id,
     produtoNome: item.produto_nome,
     data: item.data,
-    geracao: item.geracao,
+    geracao: 'Direta',
     valor: dinheiro(item.valor),
     situacao: item.situacao
   }));
@@ -813,7 +851,7 @@ app.get('/api/rede', auth, wrap(async (req, res) => {
       id: eu.id, usuario: eu.usuario, nome: eu.nome, vendasDiretas: eu.vendasDiretas, vendasRede: eu.vendasRede,
       comissaoDireta: eu.comissaoDireta, comissaoRede: eu.comissaoRede, comissaoTotal: eu.comissaoTotal,
       comissaoPendente: eu.comissaoPendente, comissaoLiberar: eu.comissaoLiberar,
-      filhosDiretos: eu.filhosDiretos, patrocinadorNome: pai ? pai.nome : 'Central (Administrador)'
+      filhosDiretos: eu.filhosDiretos, patrocinadorNome: pai ? pai.nome : 'Central (Administrador)', avoNome: avo ? avo.nome : 'Sem segundo patrocinador'
     }
   });
 }));
@@ -902,14 +940,18 @@ app.put('/api/afiliado/cupom', auth, wrap(async (req, res) => {
 
 app.get('/api/afiliado/notificacoes', auth, wrap(async (req, res) => {
   if (req.user.perfil !== 'afiliado') return res.status(403).json({ erro: 'Acesso exclusivo.' });
-  const afiliado = (await q('SELECT nome FROM afiliados WHERE usuario = $1', [req.user.usuario])).rows[0];
+  const afiliado = (await q(`SELECT a.nome,a.usuario,a.id,a.status,p.nome AS patrocinador_nome
+    FROM afiliados a LEFT JOIN afiliados p ON lower(p.id)=lower(a.patrocinador_id) OR p.usuario=a.patrocinador_id
+    WHERE a.usuario = $1`, [req.user.usuario])).rows[0];
   if (!afiliado) return res.status(404).json({ erro: 'Afiliado nÃ£o encontrado.' });
+  if (!['ATIVO','APROVADO'].includes(String(afiliado.status || '').toUpperCase())) return res.status(403).json({ erro: 'Acesso exclusivo para afiliados ativos.' });
   const notificacoes = await q('SELECT id, titulo, mensagem, data_criacao FROM notificacoes_afiliados WHERE ativa = true AND (destinatario_usuario IS NULL OR destinatario_usuario = $1) ORDER BY data_criacao DESC', [req.user.usuario]);
   const nome = txt(afiliado.nome, 100);
   const primeiroNome = nome.split(/\s+/)[0] || nome;
+  const vars = { nome, nome_completo: nome, primeiro_nome: primeiroNome, usuario: afiliado.usuario, id_afiliado: afiliado.id, patrocinador: afiliado.patrocinador_nome || 'Central (Administrador)' };
   res.json(notificacoes.rows.map(n => ({
     id: n.id, titulo: n.titulo,
-    mensagem: n.mensagem.replace(/\{nome\}/gi, nome).replace(/\{primeiro_nome\}/gi, primeiroNome),
+    mensagem: n.mensagem.replace(/\{(nome|nome_completo|primeiro_nome|usuario|id_afiliado|patrocinador)\}/gi, (_, key) => vars[key.toLowerCase()] || ''),
     dataCriacao: n.data_criacao
   })));
 }));
@@ -973,11 +1015,17 @@ app.get('/api/produtos', wrap(async (req, res) => {
 
 // VITRINE UK: rotas independentes; checkout e afiliados permanecem inalterados.
 // Identidade, sacola central, referÃªncias e recuperaÃ§Ã£o de senha.
-app.use('/api/uk', require('./uk-central-routes')({pool,auth,soAdmin,jwtSecret:JWT_SECRET,limitarTentativas,adminUsuario:ADMIN_USUARIO}));
+app.use('/api/uk', require('./uk-central-routes')({pool,auth,soAdmin,jwtSecret:JWT_SECRET,limitarTentativas,adminUsuario:ADMIN_USUARIO,revogarSessao}));
+app.use('/api/afiliados-governanca', require('./affiliate-governance-routes')({ pool, auth, soAdmin }));
 app.use('/api/vitrine', require('./vitrine-routes')({ pool, auth, soAdmin, lerCatalogoPublico }));
 
 // CHECKOUT UK (mÃ³dulo novo de homologaÃ§Ã£o; NÃƒO substitui o checkout legado).
-app.use('/api/checkout-uk', require('./checkout-uk-routes')({ pool, auth, lerCatalogoPublico }));
+app.use('/api/checkout-uk', require('./checkout-uk-routes')({
+  pool,
+  auth,
+  lerCatalogoPublico,
+  homologacao: LOCAL_SAFE_MODE && bancoLocal && process.env.CHECKOUT_UK_TEST_MODE === 'true'
+}));
 
 app.get('/api/admin/produtos', auth, soAdmin, wrap(async (req, res) => {
   res.set('Cache-Control', 'no-store');
@@ -1010,12 +1058,16 @@ app.put('/api/config', auth, soAdmin, wrap(async (req, res) => {
     novasTaxas[chave] = valor;
   }
   const taxasAtuais = await lerTaxas();
+  if (Object.keys(novasTaxas).length && !taxasAtuais.configurada && Object.keys(novasTaxas).length < 3) {
+    return res.status(400).json({ erro: 'Configure os três percentuais aprovados antes de salvar a regra financeira.' });
+  }
   const taxasFinais = {
     taxaComissao: novasTaxas.taxaComissao ?? taxasAtuais.taxaComissao,
     taxaPatrocinador: novasTaxas.taxaPatrocinador ?? taxasAtuais.taxaPatrocinador,
     taxaAvo: novasTaxas.taxaAvo ?? taxasAtuais.taxaAvo
   };
-  if (Object.keys(novasTaxas).length
+  if (Object.keys(novasTaxas).length && Object.values(taxasFinais).some(valor => !Number.isFinite(Number(valor)))
+    || Object.keys(novasTaxas).length
     && taxasFinais.taxaComissao + taxasFinais.taxaPatrocinador + taxasFinais.taxaAvo > 100) {
     return res.status(400).json({ erro: 'A soma das comissÃµes nÃ£o pode ultrapassar 100%.' });
   }
@@ -1049,10 +1101,12 @@ app.get('/api/afiliados', auth, soAdmin, wrap(async (req, res) => {
 
 app.post('/api/admin/afiliados/:id/aprovar', auth, soAdmin, wrap(async (req, res) => {
   const result = await q(`UPDATE afiliados
-    SET status = 'APROVADO', aprovado_em = now()
+    SET status = 'ATIVO', aprovado_em = COALESCE(aprovado_em, now()), aprovado_por = $2, status_motivo = ''
     WHERE id = $1
-    RETURNING id, usuario, nome, status, aprovado_em, aprovacao_ate`, [req.params.id]);
+    RETURNING id, usuario, nome, status, aprovado_em, solicitacao_em`, [req.params.id, req.user.usuario]);
   if (!result.rows.length) return res.status(404).json({ erro: 'Afiliado nÃ£o encontrado.' });
+  await q(`INSERT INTO afiliado_auditoria(afiliado_id,administrador_usuario,acao,status_anterior,status_novo,motivo)
+    VALUES($1,$2,'aprovar', 'EM_ANALISE','ATIVO',$3)`, [result.rows[0].id, req.user.usuario, String(req.body?.motivo || '')]);
   res.json({ ok: true, afiliado: result.rows[0], mensagem: 'Afiliado aprovado com sucesso.' });
 }));
 
@@ -1176,14 +1230,19 @@ app.post('/api/admin/afiliados/:id/pagar', auth, soAdmin, wrap(async (req, res) 
 }));
 
 app.delete('/api/afiliados/:id', auth, soAdmin, wrap(async (req, res) => {
-  await q('DELETE FROM afiliados WHERE id = $1', [req.params.id]);
-  res.json({ ok: true });
+  const motivo = String(req.body?.motivo || '').trim();
+  if (motivo.length < 3) return res.status(400).json({ erro: 'Informe o motivo da desativação.' });
+  const result = await q(`UPDATE afiliados SET status='DESATIVADO',status_motivo=$2,desativado_em=now(),desativado_por=$3 WHERE id=$1 RETURNING id,usuario,status`, [req.params.id, motivo, req.user.usuario]);
+  if (!result.rowCount) return res.status(404).json({ erro: 'Afiliado não encontrado.' });
+  await q(`INSERT INTO afiliado_auditoria(afiliado_id,administrador_usuario,acao,status_anterior,status_novo,motivo) VALUES($1,$2,'desativar',NULL,'DESATIVADO',$3)`, [req.params.id, req.user.usuario, motivo]);
+  res.json({ ok: true, afiliado: result.rows[0] });
 }));
 
 app.delete('/api/admin/contas/:usuario', auth, soAdmin, wrap(async (req, res) => {
   const usuario = norm(req.params.usuario);
+  const afiliado = await q('SELECT id FROM afiliados WHERE usuario = $1', [usuario]);
+  if (afiliado.rowCount) return res.status(409).json({ erro: 'Afiliados não são excluídos por esta rota; use a desativação administrativa auditada.' });
   await q('DELETE FROM contas WHERE usuario = $1', [usuario]);
-  await q('DELETE FROM afiliados WHERE usuario = $1', [usuario]);
   res.json({ ok: true });
 }));
 

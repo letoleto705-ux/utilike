@@ -29,3 +29,14 @@ test('comissão da venda no nível 3 sobe para nível 2 e nível 1', () => {
   ]);
   assert.equal(result.comissaoCentral, 50);
 });
+
+test('posição inelegível é substituída pela Central sem alterar o valor da venda', () => {
+  const result = commissionDistribution(100, { taxaComissao: 30, taxaPatrocinador: 10, taxaAvo: 10 }, [
+    { usuario: 'a3', status: 'SUSPENSO' }, { usuario: 'a2', status: 'ATIVO' }, { usuario: 'a1', status: 'EXCLUIDO' }
+  ]);
+  assert.equal(result.niveis[0].beneficiario, 'central');
+  assert.equal(result.niveis[1].beneficiario, 'a2');
+  assert.equal(result.niveis[2].beneficiario, 'central');
+  assert.equal(result.substituicaoCentral, 40);
+  assert.equal(result.comissaoCentral, 90);
+});

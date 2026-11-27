@@ -5,7 +5,7 @@ const crypto=require('crypto');
 const jwt=require('jsonwebtoken');
 const bcrypt=require('bcryptjs');
 const { MAX_AFFILIATE_LEVELS, resolveAffiliateChain } = require('./affiliate-chain');
-module.exports=function centralUK({pool,auth,soAdmin,jwtSecret,limitarTentativas,adminUsuario='admin'}){
+module.exports=function centralUK({pool,auth,soAdmin,jwtSecret,limitarTentativas,adminUsuario='admin',revogarSessao=()=>{}}){
  const r=express.Router(),wrap=f=>(req,res,next)=>Promise.resolve().then(()=>f(req,res,next)).catch(next);
  const text=(x,n=250)=>String(x??'').trim().slice(0,n);
  const nick=x=>text(x,80).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,'-');
@@ -47,11 +47,11 @@ const visitor=decode(req,'uk_visitante');if(visitor?.tipo==='visitante'&&visitor
  // Migra UMA VEZ os dados legados de cada navegador, sem armazenar novos dados nele.
  r.post('/sacola/importar',wrap(async(req,res)=>{const id=await reconcile(req,res);const origem=text(req.body?.origem,120);if(!/^legado:[a-z0-9_.:-]{10,110}$/i.test(origem))return res.status(400).json({erro:'Origem inválida.'});const arr=parsed(req.body?.itens),db=await pool.connect();try{await db.query('BEGIN');const mark=await db.query('INSERT INTO checkout_uk.uk_sacola_migracoes(identidade,origem) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING identidade',[id,origem]);if(mark.rowCount){for(const x of arr)await db.query(`INSERT INTO checkout_uk.uk_sacola_itens(identidade,produto_id,variacao_id,quantidade) VALUES($1,$2,$3,$4) ON CONFLICT(identidade,produto_id,variacao_id) DO UPDATE SET quantidade=GREATEST(checkout_uk.uk_sacola_itens.quantidade,EXCLUDED.quantidade)`,[id,x.produtoId,x.variacaoId,x.quantidade])}await db.query('COMMIT')}catch(e){await db.query('ROLLBACK').catch(()=>{});throw e}finally{db.release()}res.json({itens:await items(id)})}));
  r.get('/sessao',wrap(async(req,res)=>{res.set('Cache-Control','no-store').json({autenticado:!!req.user,user:await publicUser(req),identidade:identity(req)})}));
- r.post('/sair',wrap(async(req,res)=>{cookie(req,res,'uk_sessao','',0);cookie(req,res,'uk_visitante','',0);res.json({ok:true})}));
+ r.post('/sair',wrap(async(req,res)=>{try{const bearer=String(req.headers.authorization||'').startsWith('Bearer ')?String(req.headers.authorization).slice(7):'';revogarSessao(ck(req).uk_sessao||bearer)}catch{}cookie(req,res,'uk_sessao','',0);cookie(req,res,'uk_visitante','',0);res.set('Cache-Control','no-store').json({ok:true})}));
  // Referência comercial não é autenticação. Nunca concede privilégios.
  // O cookie é somente fallback de indicação e expira em 15 dias; uk_sessao continua exclusivo da autenticação.
  const INDICATION_COOKIE='uk_indicacao',INDICATION_MAX_AGE=15*86400;
- r.post('/referencia',wrap(async(req,res)=>{const hasRef=req.body&&Object.prototype.hasOwnProperty.call(req.body,'ref'),hasAffiliate=req.body&&Object.prototype.hasOwnProperty.call(req.body,'afiliado');const ref=nick(req.body?.ref||'');const indicador=nick(hasAffiliate?req.body?.afiliado:(ref&&ref!=='admin'?ref:'admin'));const origem=nick(req.body?.origem||'loja');if(!/^[a-z0-9_.-]{3,30}$/.test(indicador))return res.status(400).json({erro:'Referência inválida.'});if(indicador!=='admin'){const found=await pool.query('SELECT usuario FROM afiliados WHERE usuario=$1',[indicador]);if(!found.rowCount)return res.status(404).json({erro:'Afiliado indicado não encontrado.'})}
+ r.post('/referencia',wrap(async(req,res)=>{const hasRef=req.body&&Object.prototype.hasOwnProperty.call(req.body,'ref'),hasAffiliate=req.body&&Object.prototype.hasOwnProperty.call(req.body,'afiliado');const ref=nick(req.body?.ref||'');const indicador=nick(hasAffiliate?req.body?.afiliado:(ref&&ref!=='admin'?ref:'admin'));const origem=nick(req.body?.origem||'loja');if(!/^[a-z0-9_.-]{3,30}$/.test(indicador))return res.status(400).json({erro:'Referência inválida.'});if(indicador!=='admin'){const found=await pool.query("SELECT usuario FROM afiliados WHERE usuario=$1 AND upper(status) IN ('APROVADO','ATIVO')",[indicador]);if(!found.rowCount)return res.status(404).json({erro:'Afiliado indicado não encontrado ou não está ativo.'})}
   cookie(req,res,INDICATION_COOKIE,jwt.sign({tipo:'indicacao',ref:ref||'admin',afiliado:indicador,origem},jwtSecret,{expiresIn:'15d'}),INDICATION_MAX_AGE);
   if(req.user && indicador!==req.user.usuario){const id=identity(req);await pool.query(`INSERT INTO checkout_uk.uk_atribuicoes(identidade,afiliado_usuario,origem,expira_em) VALUES($1,$2,$3,now()+interval '15 days') ON CONFLICT(identidade) DO UPDATE SET afiliado_usuario=EXCLUDED.afiliado_usuario,origem=EXCLUDED.origem,registrado_em=now(),expira_em=EXCLUDED.expira_em`,[id,indicador,origem])}
   res.json({ok:true,ref:ref||'admin',afiliado:indicador,origem})}));
@@ -60,23 +60,24 @@ const visitor=decode(req,'uk_visitante');if(visitor?.tipo==='visitante'&&visitor
  // Converte a conta de cliente existente em afiliado; NÃO duplica cadastro da pessoa.
  r.post('/afiliar',auth,wrap(async(req,res)=>{
   if(req.user.perfil==='admin')return res.status(403).json({erro:'A Central já possui gestão própria.'});
-  const usuario=nick(req.user.usuario),pix=text(req.body?.pix,100);
+  const usuario=nick(req.user.usuario),pix=text(req.body?.pix,100),termosAceitos=req.body?.termosAceitos===true;
   if(!pix||pix.length<3||/[<>\x00-\x1f]/.test(pix))return res.status(400).json({erro:'Informe uma chave Pix válida.'});
-  const referral=decode(req,'uk_convite');
-  const indicador=nick((referral?.tipo==='convite'&&referral.exp>Date.now()?referral.usuario:null)||req.body?.afiliado||((req.body?.ref||'')!=='admin'?req.body?.ref:null)||req.body?.indicador||'admin');
+  if(!termosAceitos)return res.status(400).json({erro:'Leia e aceite os termos do programa de afiliados.'});
+  const referral=decode(req,'uk_convite'),indication=decode(req,'uk_indicacao');
+  const indicador=nick((referral?.tipo==='convite'&&referral.exp*1000>Date.now()?referral.usuario:null)||(indication?.tipo==='indicacao'&&indication.exp*1000>Date.now()?indication.afiliado:null)||req.body?.afiliado||((req.body?.ref||'')!=='admin'?req.body?.ref:null)||req.body?.indicador||'admin');
   const db=await pool.connect();try{await db.query('BEGIN');
    const account=(await db.query('SELECT usuario,nome,email,cpf,telefone,senha_hash FROM contas WHERE usuario=$1 FOR UPDATE',[usuario])).rows[0];
    if(!account)throw Object.assign(Error('Conta de cliente não encontrada.'),{status:404});
    let existing=(await db.query('SELECT id,patrocinador_id FROM afiliados WHERE usuario=$1',[usuario])).rows[0];
-   let sponsor='admin';if(!existing&&indicador!=='admin'&&indicador!==usuario){const pai=(await db.query('SELECT id,usuario FROM afiliados WHERE usuario=$1',[indicador])).rows[0];if(!pai)throw Object.assign(Error('Patrocinador não existe.'),{status:400});const chain=await resolveAffiliateChain(pai.id,async ref=>(await db.query('SELECT id,usuario,patrocinador_id FROM afiliados WHERE usuario=$1 OR lower(id)=$1 LIMIT 1',[String(ref).toLowerCase()])).rows[0]||null);if(chain.length>=MAX_AFFILIATE_LEVELS)throw Object.assign(Error('A rede de afiliados permite no máximo 3 níveis.'),{status:400});sponsor=pai.id}
-   if(!existing){const id='AF-'+usuario.toUpperCase();await db.query(`INSERT INTO afiliados(id,usuario,nome,email,cpf,pix,telefone,senha_hash,patrocinador_id)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[id,usuario,account.nome,account.email,account.cpf,pix,account.telefone,account.senha_hash,sponsor]);existing={id,patrocinador_id:sponsor}}
+   let sponsor='admin',origem='central';if(!existing&&indicador!=='admin'&&indicador!==usuario){const pai=(await db.query("SELECT id,usuario,status FROM afiliados WHERE usuario=$1 AND upper(status) IN ('APROVADO','ATIVO')",[indicador])).rows[0];if(!pai)throw Object.assign(Error('Patrocinador não existe ou não está ativo.'),{status:400});sponsor=pai.id;origem='referencia_validada'}
+   if(!existing){const id='AF-'+usuario.toUpperCase();await db.query(`INSERT INTO afiliados(id,usuario,nome,email,cpf,pix,telefone,senha_hash,patrocinador_id,status,solicitacao_em,patrocinador_origem,patrocinador_registrado_em,termos_versao,termos_aceitos_em)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'EM_ANALISE',now(),$10,now(),'afiliados-v1',now())`,[id,usuario,account.nome,account.email,account.cpf,pix,account.telefone,account.senha_hash,sponsor,origem]);await db.query(`INSERT INTO afiliado_termos_aceites(afiliado_id,usuario,versao,evidencia) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`,[id,usuario,'afiliados-v1','aceite registrado na conversão']);existing={id,patrocinador_id:sponsor}}
    else await db.query('UPDATE afiliados SET pix=$2 WHERE usuario=$1',[usuario,pix]);
    await db.query('COMMIT');
    // Mantém mesmo usuário; somente permissão muda. JWT antigo não transforma um cliente em admin.
-   const token=jwt.sign({usuario,perfil:'afiliado',trocar:false},jwtSecret,{expiresIn:'7d'});
+   const token=jwt.sign({usuario,perfil:'cliente',trocar:false},jwtSecret,{expiresIn:'7d'});
    cookie(req,res,'uk_sessao',token,7*86400);
-   res.json({ok:true,user:{usuario,nome:account.nome,email:account.email,perfil:'afiliado'},id:existing.id,patrocinadorId:existing.patrocinador_id});
+   res.json({ok:true,user:{usuario,nome:account.nome,email:account.email,perfil:'cliente',afiliacaoStatus:'em_analise'},id:existing.id,patrocinadorId:existing.patrocinador_id,status:'EM_ANALISE'});
   }catch(e){await db.query('ROLLBACK').catch(()=>{});throw e}finally{db.release()}
  }));
  // Link de convites separado do link comercial de vendas (e seu prazo de atribuição).

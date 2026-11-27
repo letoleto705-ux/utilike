@@ -173,6 +173,7 @@ a,button{touch-action:manipulation}button:focus-visible,a:focus-visible,input:fo
 .campaign-strip .campaign-more{color:#ffae61;font-weight:800}
 .campaign-strip a:hover .campaign-more{text-decoration:underline}
 @media(max-width:640px){.campaign-strip a{gap:7px;padding:7px 10px;font-size:9px}.campaign-strip strong{font-size:9px}.campaign-strip .campaign-more{display:none}}
+@media(max-width:640px){.top{position:relative;top:auto}.toprow{padding-top:8px;padding-bottom:7px}.nav{padding-bottom:7px}.campaign-shortcuts{scroll-margin-top:8px}}
 
 /* ============================================================
    VITRINE | 23-11-2026 | Carrossel confiável e catálogo mobile
@@ -310,7 +311,7 @@ a,button{touch-action:manipulation}button:focus-visible,a:focus-visible,input:fo
 <button type="button" data-cat="Brinquedos" class=""><svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="11" rx="5"/><path d="M7 13h5M9.5 10.5v5M16.7 12h.1M19 14h.1"/></svg><span>Brinquedos</span></button>
 <button type="button" data-cat="Acessórios" class=""><svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="13" rx="1"/><path d="M3 12h18M12 8v13M8.7 8C1 8 6 1 11 5l1 3M15.3 8C23 8 18 1 13 5l-1 3"/></svg><span>Acessórios</span></button><button type="button" data-hero-action="offers"><svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg><span>Ofertas e novidades</span></button></nav>
 </div></header>
-<section class="campaign-strip" id="campaignStrip" aria-label="Destaques da Uti Like"><a href="#catalogo"><span class="campaign-star" aria-hidden="true">✦</span><strong>DESTAQUES UTI LIKE</strong><span>Descubra novidades e confira preços no catálogo</span><span class="campaign-more">Explorar produtos →</span></a></section>
+<section class="campaign-strip" id="campaignStrip" aria-label="Destaques da Uti Like" hidden></section>
 <main class="wrap layout">
 <aside class="sidebar" aria-label="Explorar categorias"><div class="sidebar-heading"><svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><strong>Explorar categorias</strong></div><div class="sidebar-scroll" id="sidebarScroll" role="region" aria-label="Lista de categorias com rolagem própria" tabindex="0"><button type="button" data-cat=""><svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Todas as categorias</span><svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
 <button type="button" data-cat="Eletrônicos"><svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14v-3a9 9 0 0 1 18 0v3"/><path d="M3 13h4v7H5a2 2 0 0 1-2-2v-5zm14 0h4v5a2 2 0 0 1-2 2h-2z"/></svg><span>Eletrônicos</span><svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
@@ -369,6 +370,7 @@ a,button{touch-action:manipulation}button:focus-visible,a:focus-visible,input:fo
   <div class="carousel-controls" aria-label="Controle dos banners"><button type="button" class="carousel-dot" aria-label="Ir ao banner 1"></button><button type="button" class="carousel-dot" aria-label="Ir ao banner 2"></button><button type="button" class="carousel-dot" aria-label="Ir ao banner 3"></button><button type="button" class="carousel-dot" aria-label="Ir ao banner 4"></button><button type="button" class="carousel-toggle" id="carouselPlayToggle" aria-pressed="false">Pausar</button></div>
   <span id="carouselStatus" role="status" aria-live="off">Banner 1 de 4</span>
  </section>
+ <section id="campaignShortcuts" class="campaign-shortcuts" aria-label="Campanhas vigentes" hidden></section>
  <section class="trust" aria-label="Informações para comprar com clareza">
   <div><svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h12v10H2zM14 9h4l4 4v3h-8"/><circle cx="6.5" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/></svg><span><strong>Envio e entrega</strong><small>Confira prazos e opções ao comprar</small></span></div>
   <div><svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 8 4v6c0 5.5-3.5 8.5-8 10-4.5-1.5-8-4.5-8-10V6z"/><path d="m8.5 12 2.5 2.5 5-5"/></svg><span><strong>Informações claras</strong><small>Veja detalhes antes de decidir</small></span></div>
@@ -736,4 +738,4 @@ document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(!$('photoD
 })();
 
 </script>
-<script src="vitrine-extras-uk.js"></script></body></html>
+<script src="campanhas-store.js"></script><link rel="stylesheet" href="campanhas-vitrine.css"><script src="campanhas-vitrine.js"></script><script src="vitrine-extras-uk.js"></script></body></html>
