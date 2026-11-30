@@ -277,3 +277,23 @@
 **Banco:** Migration 014 criada, não executada. A conexão e o backup do PostgreSQL local `utilike_local` não puderam ser confirmados nesta sessão por ausência das credenciais protegidas no ambiente. Neon/Render não foram acessados.
 **Testes:** `node --test tests/afiliados-precificacao.test.js`, `node --test tests/afiliados-3-niveis.test.js`, `npm.cmd run check`, `git diff --check` e `node --check` dos arquivos alterados passaram.
 **Situação:** Parcial, preparada para homologação local. Pendentes migration/backup local, testes autenticados e autorização específica para congelar a fotografia financeira no checkout.
+## Registro — infraestrutura de Normas e Regulamento de afiliados — 2026-11-29
+
+**Gatilho:** AFILIADOS.
+**Solicitação:** Preparar em homologação local o versionamento do regulamento, aceite eletrônico obrigatório, bloqueio backend de recursos comerciais e gestão administrativa, aguardando a minuta jurídica completa.
+**Implementação:** Criada a migration aditiva `database/016_afiliados_regulamento_aceite.sql`, as rotas `affiliate-regulation-routes.js`, a tela `public/regulamento-afiliado.html`/`public/regulamento-afiliado.js` e o painel administrativo integrado à Gerência de Afiliados. O aceite usa identidade autenticada do afiliado, versão/hash consultados no servidor, transação, checkbox obrigatório, CSRF de ação, auditoria e unicidade por afiliado/versão. APIs comerciais protegidas rejeitam acesso sem aceite vigente; consulta financeira histórica não é apagada.
+**Conteúdo jurídico:** Nenhum texto foi inventado, resumido ou inserido. Não há versão publicada.
+**Testes:** `node --test tests/afiliados-regulamento.test.js` (4 aprovados), `node --check`, `npm.cmd run check` e `git diff --check` passaram.
+**Banco/produção:** A migration não foi executada. Neon, Render, pagamentos, checkout, cronjobs, robôs e deploy não foram alterados.
+**Situação:** Parcial, preparada para receber a minuta e para homologação local runtime.
+**Pendências:** Receber a minuta; inserir o conteúdo integral como rascunho; aplicar migration somente em `utilike_local`; executar os cenários autenticados e de concorrência antes de qualquer ativação.
+
+## Registro — preparação da minuta jurídica integral — 2026-11-29
+
+**Gatilho:** AFILIADOS.
+**Solicitação:** Colocar a minuta recebida no local correto, preservando texto, capítulos, artigos e anexos.
+**Resultado:** Criada `database/017_afiliados_regulamento_minuta_01_2026.sql` como carga de rascunho da versão 1.0. O conteúdo foi comparado byte a byte com o anexo e possui 42.681 caracteres. Hash SHA-256: `6876b84d336dafc6076629cb2d87cb59f20d112607b098b0435ca8be93c69b9c`.
+**Status:** `rascunho`, sem publicação e com `aceite_obrigatorio=false`. Nenhuma cláusula foi inventada, resumida ou alterada.
+**Banco/produção:** A execução não foi realizada porque o ambiente configurado aponta para Neon (`neondb`), e não para o PostgreSQL local `utilike_local`. Neon, Render e produção não foram alterados.
+**Testes:** Correspondência integral, hash, marcadores SQL, `node --test tests/afiliados-regulamento.test.js` (5 aprovados) e `git diff --check`.
+**Pendências:** Aplicar 016 e 017 somente numa conexão local confirmada, após autorização operacional de SQL, e manter a versão como rascunho até aprovação jurídica e administrativa.

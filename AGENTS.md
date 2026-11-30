@@ -138,20 +138,20 @@ Nenhuma funcionalidade deve ser descrita como homologada sem evidência no ambie
 
 ### Registro - correção integrada de compras, perfis e frete embutido
 
-**Data:** 2026-11-25  
-**Gatilho:** CHECKOUT, dependências mínimas da VITRINE  
-**Solicitação do administrador:** Preservar o login existente em `index.html`; permitir compra com sessão de cliente, afiliado ou administrador; adicionar Comprar agora à sacola inteira, manter o carrinho futuro isolado, destacar o frete já embutido pela Precificação Central sem cobrança dupla, recuperar endereço do cadastro e organizar controles de conta e sacola.  
-**Diagnóstico:** A compra direta anterior enviava um único item; o checkout aceitava apenas o perfil cliente; a sacola usava a mesma chave local para todos; `produto.html` não possuía ícone/contador de sacola; o backend tratava todo frete como pendente apesar do campo de preço `freteEstimado`.  
-**Arquivos alterados:** `checkout-uk-routes.js`, `vitrine-routes.js`, `public/index.html`, `public/vitrine-uk.js`, `public/produto.html`, `public/produto-uk.js`, `public/sacola-uk.js`, `public/carrinho-uk.js`, `public/minha-conta.html`, `public/minha-conta-uk.js`, `public/checkout.html`, `public/checkout-uk.js`, `tests/checkout-sacola.test.js` e este arquivo.  
-**Arquivo criado:** `database/009_sacola_perfis_compradores.sql` (migração preparada, **NÃO executada**).  
-**Arquivos excluídos:** Nenhum.  
-**Banco de dados:** Nenhum acesso ao Neon de produção realizado. A persistência da sacola entre dispositivos e o rascunho administrativo dependem de revisão e aplicação manual da migração 009, após backup. Sem ela a sacola utiliza armazenamento local separado por perfil.  
-**Frete:** A Precificação Central soma o frete ao custo antes do cálculo de `precoPor` e registra `freteEstimado`. O checkout informa `subtotalSemFrete + freteEmbutido = total`, sem cobrança dupla. Zero representa frete grátis. Ausência do campo NÃO representa frete grátis.  
-**Pagamento:** Mercado Pago e webhooks não alterados nem ativados; pedido-teste continua dependendo de `CHECKOUT_UK_TEST_MODE=true`.  
-**Testes:** `node --check` nos JavaScripts envolvidos e checagem de sintaxe dos scripts inline; oito verificações `node --test tests/checkout-sacola.test.js` aprovadas, incluindo perfis, cálculo do frete, isolamento de contas e alterações da sacola. Visualização estática do checkout em 1366 px e 390 px sem overflow horizontal. A execução end-to-end em navegador com backend real não foi possível no ambiente de análise (navegação bloqueada), e requer homologação local.  
-**Commit realizado:** Não  
-**Push realizado:** Não  
-**Situação atual:** Implementação preparada para homologação; não considerar produção concluída.  
+**Data:** 2026-11-25
+**Gatilho:** CHECKOUT, dependências mínimas da VITRINE
+**Solicitação do administrador:** Preservar o login existente em `index.html`; permitir compra com sessão de cliente, afiliado ou administrador; adicionar Comprar agora à sacola inteira, manter o carrinho futuro isolado, destacar o frete já embutido pela Precificação Central sem cobrança dupla, recuperar endereço do cadastro e organizar controles de conta e sacola.
+**Diagnóstico:** A compra direta anterior enviava um único item; o checkout aceitava apenas o perfil cliente; a sacola usava a mesma chave local para todos; `produto.html` não possuía ícone/contador de sacola; o backend tratava todo frete como pendente apesar do campo de preço `freteEstimado`.
+**Arquivos alterados:** `checkout-uk-routes.js`, `vitrine-routes.js`, `public/index.html`, `public/vitrine-uk.js`, `public/produto.html`, `public/produto-uk.js`, `public/sacola-uk.js`, `public/carrinho-uk.js`, `public/minha-conta.html`, `public/minha-conta-uk.js`, `public/checkout.html`, `public/checkout-uk.js`, `tests/checkout-sacola.test.js` e este arquivo.
+**Arquivo criado:** `database/009_sacola_perfis_compradores.sql` (migração preparada, **NÃO executada**).
+**Arquivos excluídos:** Nenhum.
+**Banco de dados:** Nenhum acesso ao Neon de produção realizado. A persistência da sacola entre dispositivos e o rascunho administrativo dependem de revisão e aplicação manual da migração 009, após backup. Sem ela a sacola utiliza armazenamento local separado por perfil.
+**Frete:** A Precificação Central soma o frete ao custo antes do cálculo de `precoPor` e registra `freteEstimado`. O checkout informa `subtotalSemFrete + freteEmbutido = total`, sem cobrança dupla. Zero representa frete grátis. Ausência do campo NÃO representa frete grátis.
+**Pagamento:** Mercado Pago e webhooks não alterados nem ativados; pedido-teste continua dependendo de `CHECKOUT_UK_TEST_MODE=true`.
+**Testes:** `node --check` nos JavaScripts envolvidos e checagem de sintaxe dos scripts inline; oito verificações `node --test tests/checkout-sacola.test.js` aprovadas, incluindo perfis, cálculo do frete, isolamento de contas e alterações da sacola. Visualização estática do checkout em 1366 px e 390 px sem overflow horizontal. A execução end-to-end em navegador com backend real não foi possível no ambiente de análise (navegação bloqueada), e requer homologação local.
+**Commit realizado:** Não
+**Push realizado:** Não
+**Situação atual:** Implementação preparada para homologação; não considerar produção concluída.
 **Pendências:** Validar integração com o repositório completo no VS Code, revisar e aprovar SQL 009, aplicar em ambiente apropriado, realizar testes reais de login/conta/sacola/checkout e confirmar o campo `freteEstimado` dos produtos publicados antes do deploy.
 
 ### Registro - cadeia estrita de afiliados e atribuicao no checkout
@@ -217,3 +217,45 @@ Nenhuma funcionalidade deve ser descrita como homologada sem evidência no ambie
 **Situação atual:** Implementação preparada para homologação; não considerar produção concluída.
 **Pendências:** Validar no navegador com afiliados reais de níveis 1, 2 e 3, confirmar cookies/URL no Render e verificar o fluxo de pedido pago quando a cobrança for autorizada.
 **Próxima etapa recomendada:** Testar `index.html?ref=admin&afiliado=nivel3`, seguir para produto, login, sacola, carrinho e checkout, confirmando os parâmetros na barra de endereço e a atribuição no JSON do checkout.
+
+### Registro - infraestrutura local de Normas e Regulamento / aceite eletrônico
+
+**Data:** 2026-11-29
+**Gatilho:** AFILIADOS
+**Solicitação do administrador:** Implementar a seção Normas e Regulamento, versionamento, aceite eletrônico obrigatório, bloqueio backend de recursos comerciais e gestão administrativa, aguardando a minuta jurídica completa para inserção integral em homologação.
+**Diagnóstico realizado:** Já existiam autenticação por sessão, `public.afiliados`, status de aprovação, gerência administrativa, `afiliado_termos_aceites` legado e motor financeiro. O mecanismo legado não vinculava hash de conteúdo, publicação, checkbox e integridade suficientes para o novo requisito.
+**Arquivos analisados:** `AGENTS.md`, `docs/HISTORICO_DESENVOLVIMENTO.md`, `docs/ESTADO_ATUAL_PROJETO.md`, `server.js`, `affiliate-governance-routes.js`, `affiliate-finance-routes.js`, `public/afiliados.html`, `public/afiliados-uk.js`, `public/gerencia-afiliados.html`, `public/gerencia-afiliados-uk.js`, migrations 011 e 015 e testes existentes.
+**Arquivos modificados:** `server.js`, `affiliate-finance-routes.js`, `public/afiliados.html`, `public/afiliados-uk.js`, `public/gerencia-afiliados-uk.js` e este arquivo.
+**Arquivos criados:** `affiliate-regulation-routes.js`, `database/016_afiliados_regulamento_aceite.sql`, `public/regulamento-afiliado.html`, `public/regulamento-afiliado.js` e `tests/afiliados-regulamento.test.js`.
+**Arquivos excluídos:** Nenhum.
+**Alterações no backend:** Criada estrutura incremental para versões, hash SHA-256, publicação, vigência, situação, aceite por identidade real do afiliado, checkbox obrigatório, auditoria, IP/agente proporcional e idempotência. Criadas rotas autenticadas de consulta, aceite, versões, gestão, publicação explícita e consulta de aceites. APIs comerciais de rede, cupom e rede financeira exigem aceite vigente; extratos históricos permanecem preservados na resposta limitada de pendência. A rota administrativa antiga de governança foi mantida e montada junto da nova.
+**Alterações no frontend:** Criada área responsiva de leitura segura por `textContent`, índice de capítulos/anexos, declaração integral obrigatória, checkbox desmarcado, botão desabilitado até seleção, confirmação somente após resposta positiva e link na área do afiliado. A gerência recebeu formulário de rascunho, visualização, contagem de aceites/pendências e publicação com confirmação.
+**Alterações no banco de dados:** Somente criada a migration 016; ela não foi executada. Nenhuma minuta jurídica foi criada, resumida ou inserida. Neon/Render não foram acessados ou alterados.
+**Testes executados:** `node --test tests/afiliados-regulamento.test.js`, `node --check` nos módulos alterados, `npm.cmd run check` e `git diff --check`.
+**Resultado dos testes:** 4 testes de contrato passaram; sintaxe e check do projeto passaram. Não houve execução da migration, conexão ao PostgreSQL local, teste autenticado de APIs, navegador, múltiplas sessões ou homologação runtime.
+**Commit realizado:** Não
+**Push realizado:** Não
+**Situação atual:** Parcial, preparada para homologação local após recebimento da minuta. Não considerar produção ou aceite juridicamente aprovado.
+**Pendências:** Receber a minuta jurídica completa; revisar e aplicar manualmente a migration 016 somente em `utilike_local`; cadastrar a minuta como rascunho; testar publicação, aceite, bloqueios diretos, exceções financeiras, suspensão, concorrência e layout.
+**Próxima etapa recomendada:** Após receber a minuta, inserir o conteúdo exatamente como fornecido, sem alteração jurídica, e executar o roteiro de homologação local sem Neon, Render, cobrança ou deploy.
+
+### Registro - recebimento e preparação da minuta jurídica integral
+
+**Data:** 2026-11-29
+**Gatilho:** AFILIADOS
+**Solicitação do administrador:** Inserir a minuta jurídica recebida no local correto do regulamento, preservando integralmente o texto e mantendo-a como rascunho de homologação.
+**Diagnóstico realizado:** O arquivo recebido é somente leitura, contém a Minuta Jurídica nº 01/2026, versão 1.0, capítulos, artigos e anexos. O `DATABASE_URL` configurado no ambiente aponta para Neon (`neondb`), não para `utilike_local`.
+**Arquivos analisados:** Anexo `Pasted text #1.txt`, `database/016_afiliados_regulamento_aceite.sql`, `affiliate-regulation-routes.js`, `tests/afiliados-regulamento.test.js` e configuração de ambiente sem exposição de credenciais.
+**Arquivos modificados:** `tests/afiliados-regulamento.test.js` e este arquivo.
+**Arquivos criados:** `database/017_afiliados_regulamento_minuta_01_2026.sql`.
+**Arquivos excluídos:** Nenhum.
+**Alterações no backend:** Nenhuma.
+**Alterações no frontend:** Nenhuma.
+**Alterações no banco de dados:** Nenhuma execução. A migration 017 contém o texto integral, com 42.681 caracteres e hash SHA-256 `6876b84d336dafc6076629cb2d87cb59f20d112607b098b0435ca8be93c69b9c`, em `rascunho`, com `aceite_obrigatorio=false`.
+**Testes executados:** Verificação de correspondência integral entre anexo e migration, conferência de hash, contagem de marcadores SQL, `node --test tests/afiliados-regulamento.test.js` e `git diff --check`.
+**Resultado dos testes:** O conteúdo embutido corresponde exatamente ao anexo; 5 testes de contrato passaram. A migration não foi executada porque o ambiente configurado é Neon, não `utilike_local`.
+**Commit realizado:** Não
+**Push realizado:** Não
+**Situação atual:** Parcial, minuta preparada para aplicação controlada no PostgreSQL local.
+**Pendências:** Configurar explicitamente uma conexão local `utilike_local`, aplicar primeiro a migration 016 e depois a 017 somente com autorização operacional para SQL local; revisar juridicamente antes de qualquer publicação.
+**Próxima etapa recomendada:** Executar as migrations em uma sessão local confirmada, consultar a versão criada e manter o status como rascunho até aprovação administrativa e jurídica.

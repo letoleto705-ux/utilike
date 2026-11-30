@@ -1,9 +1,12 @@
 'use strict';document.body.classList.add('affiliate-page');(async()=>{
  const $=id=>document.getElementById(id),linkBase=location.origin+'/';
+ const regulationLink=document.createElement('a');regulationLink.href='regulamento-afiliado.html';regulationLink.textContent='Normas e Regulamento';regulationLink.className='button alt';document.querySelector('header nav')?.append(regulationLink);
  const text=(s,n=180)=>String(s??'').slice(0,n),money=n=>UK.money(n);
  try{await UK.ready;const u=UK.auth()?.user;
   if(!u){$('feedback').replaceChildren(UK.el('span','','Entre para acessar sua área: '));const a=UK.el('a','','Fazer login');a.href='login.html?retorno=afiliados';$('feedback').append(a);return}
   const governance=await UK.api('/api/afiliados-governanca/status').catch(()=>null);
+  const regulation=await UK.api('/api/afiliados-governanca/regulamento/status').catch(()=>null);
+  if(u?.perfil==='afiliado'&&governance?.status==='ativo'&&regulation?.disponivel&&!regulation.aceito){location.replace('regulamento-afiliado.html');return}
   if(!['afiliado','admin'].includes(u.perfil)){if(governance?.status==='em_analise'){ $('feedback').textContent='Sua afiliação está em análise. Patrocinador registrado: '+(governance.patrocinadorNome||'Central (Administrador)')+'. Data da solicitação: '+(governance.solicitacao_em||'não informada')+'.';return }$('feedback').textContent='Sua conta é de cliente. Para se afiliar, acesse o cadastro.';const a=UK.el('a','','Quero me afiliar');a.href=UK.contextHref('login.html?ref=afiliado&afiliado='+(new URLSearchParams(location.search).get('afiliado')||'admin'));$('feedback').append(' ',a);return}
   const username=u.perfil==='admin'?'admin':u.usuario;
   const makeContextLink=(path,values)=>{const url=new URL(path,linkBase);for(const [key,value] of Object.entries(values)){if(value!==undefined&&value!==null&&String(value)!=='')url.searchParams.set(key,String(value))}return UK.normalizeContextUrl(url.href)};

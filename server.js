@@ -6,6 +6,8 @@ const { Pool } = require('pg');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { MAX_AFFILIATE_LEVELS, resolveAffiliateChain } = require('./affiliate-chain');
+let requireAffiliateRegulation = (req, res, next) => next();
+let getAffiliateRegulationAcceptance = async () => ({ aceito: true });
 
 const LOCAL_SAFE_MODE = process.env.UTI_LIKE_LOCAL_SAFE_MODE === 'true';
 
@@ -790,6 +792,15 @@ app.get('/api/patrocinador/:usuario', limitarTentativas, wrap(async (req, res) =
 
 app.get('/api/rede', auth, wrap(async (req, res) => {
   res.set('Cache-Control', 'no-store');
+  if (req.user.perfil === 'afiliado') {
+    const regulation = await getAffiliateRegulationAcceptance(req);
+    if (!regulation.afiliado || !['ATIVO', 'APROVADO'].includes(String(regulation.afiliado.status).toUpperCase())) return res.status(403).json({ erro: 'Afiliado não aprovado ou suspenso.' });
+    if (regulation.regulamento && !regulation.aceito) {
+      const extratoLimitado = (await q(`SELECT id AS pedido_id, produto_nome, pago_em AS data, comissao AS valor, status_comissao_direta AS situacao
+        FROM pedidos WHERE status='pago' AND afiliado_usuario=$1 AND comissao>0 ORDER BY pago_em DESC NULLS LAST, id DESC`, [req.user.usuario])).rows;
+      return res.status(428).json({ erro: 'Aceite o regulamento vigente para consultar recursos comerciais.', codigo: 'REGULAMENTO_PENDENTE', redirecionar: '/regulamento-afiliado.html', extrato: extratoLimitado, financeiroPreservado: true });
+    }
+  }
   const lista = await afiliadosComComissao();
   const taxas = await lerTaxas();
   const valorMinimoSaque = Number(await lerConfig('valorMinimoSaque', VALOR_MINIMO_SAQUE_PADRAO));
@@ -913,7 +924,7 @@ app.patch('/api/admin/cupons/:id', auth, soAdmin, wrap(async (req, res) => {
   res.json({ ok: true, ...result.rows[0], data_validade: dataIso(result.rows[0].data_validade) });
 }));
 
-app.get('/api/afiliado/cupom', auth, wrap(async (req, res) => {
+app.get('/api/afiliado/cupom', auth, requireAffiliateRegulation, wrap(async (req, res) => {
   if (req.user.perfil !== 'afiliado') return res.status(403).json({ erro: 'Acesso exclusivo.' });
   const [configuracao, result] = await Promise.all([
     configuracaoCupons(),
@@ -924,7 +935,7 @@ app.get('/api/afiliado/cupom', auth, wrap(async (req, res) => {
   res.json({ ...configuracao, cupom: cupom ? { id: cupom.id, codigo: cupom.codigo_cupom, ativo: cupom.ativo, dataValidade: dataIso(cupom.data_validade), expirado: cupom.expirado } : null });
 }));
 
-app.put('/api/afiliado/cupom', auth, wrap(async (req, res) => {
+app.put('/api/afiliado/cupom', auth, requireAffiliateRegulation, wrap(async (req, res) => {
   if (req.user.perfil !== 'afiliado') return res.status(403).json({ erro: 'Acesso exclusivo.' });
   const { ativo, percentualMaximo } = await configuracaoCupons();
   if (!ativo || percentualMaximo <= 0) return res.status(403).json({ erro: 'Campanha de cupons desativada.' });
@@ -1016,7 +1027,12 @@ app.get('/api/produtos', wrap(async (req, res) => {
 // VITRINE UK: rotas independentes; checkout e afiliados permanecem inalterados.
 // Identidade, sacola central, referÃªncias e recuperaÃ§Ã£o de senha.
 app.use('/api/uk', require('./uk-central-routes')({pool,auth,soAdmin,jwtSecret:JWT_SECRET,limitarTentativas,adminUsuario:ADMIN_USUARIO,revogarSessao}));
+const affiliateRegulation = require('./affiliate-regulation-routes')({ pool, auth, soAdmin, jwtSecret: JWT_SECRET });
+requireAffiliateRegulation = affiliateRegulation.requireAcceptance;
+getAffiliateRegulationAcceptance = affiliateRegulation.currentAcceptance;
+app.use('/api/afiliados-governanca', affiliateRegulation.router);
 app.use('/api/afiliados-governanca', require('./affiliate-governance-routes')({ pool, auth, soAdmin }));
+app.use('/api/afiliados-finance', require('./affiliate-finance-routes')({ pool, auth, soAdmin, requireAffiliateRegulation }));
 app.use('/api/vitrine', require('./vitrine-routes')({ pool, auth, soAdmin, lerCatalogoPublico }));
 
 // CHECKOUT UK (mÃ³dulo novo de homologaÃ§Ã£o; NÃƒO substitui o checkout legado).
@@ -1174,6 +1190,8 @@ async function liquidarComissoesAfiliado(client, usuario, valorMinimo, dataLimit
 }
 
 app.post('/api/admin/afiliados/liquidar-lote', auth, soAdmin, wrap(async (req, res) => {
+  return res.status(410).json({ erro: 'Baixa legada desativada. Use o motor /api/afiliados-finance, que exige habilitação, fechamento e confirmação individual do Pix.' });
+  /* Compatibilidade histórica mantida abaixo apenas para leitura de código; não pode marcar comissão como paga.
   const valorMinimo = Number(await lerConfig('valorMinimoSaque', VALOR_MINIMO_SAQUE_PADRAO));
   const dataLimite = dataInicioMesBrasil();
   const client = await pool.connect();
@@ -1199,9 +1217,12 @@ app.post('/api/admin/afiliados/liquidar-lote', auth, soAdmin, wrap(async (req, r
   } finally {
     client.release();
   }
+  */
 }));
 
 app.post('/api/admin/afiliados/:id/pagar', auth, soAdmin, wrap(async (req, res) => {
+  return res.status(410).json({ erro: 'Baixa legada desativada. Use o motor /api/afiliados-finance, que exige habilitação, fechamento e confirmação individual do Pix.' });
+  /* Compatibilidade histórica mantida abaixo apenas para leitura de código; não pode marcar comissão como paga.
   const valorMinimo = Number(await lerConfig('valorMinimoSaque', VALOR_MINIMO_SAQUE_PADRAO));
   const dataLimite = dataInicioMesBrasil();
   const client = await pool.connect();
@@ -1227,6 +1248,7 @@ app.post('/api/admin/afiliados/:id/pagar', auth, soAdmin, wrap(async (req, res) 
   } finally {
     client.release();
   }
+  */
 }));
 
 app.delete('/api/afiliados/:id', auth, soAdmin, wrap(async (req, res) => {
