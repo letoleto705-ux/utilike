@@ -297,3 +297,27 @@
 **Banco/produção:** A execução não foi realizada porque o ambiente configurado aponta para Neon (`neondb`), e não para o PostgreSQL local `utilike_local`. Neon, Render e produção não foram alterados.
 **Testes:** Correspondência integral, hash, marcadores SQL, `node --test tests/afiliados-regulamento.test.js` (5 aprovados) e `git diff --check`.
 **Pendências:** Aplicar 016 e 017 somente numa conexão local confirmada, após autorização operacional de SQL, e manter a versão como rascunho até aprovação jurídica e administrativa.
+
+## Registro — encapsulamento visual e responsividade da área de afiliados
+
+**Data:** 2026-11-29
+**Gatilho:** AFILIADOS
+**Solicitação:** Corrigir a navegação interna, o layout desktop/mobile e o cabeçalho da área do afiliado sem reconstruir o sistema nem alterar regras financeiras.
+**Arquivos modificados:** `public/afiliados.html`, `public/afiliados-uk.js`, `public/uk-portao.css`.
+**Arquivo criado:** `tests/afiliados-layout.test.js`.
+**Resultado:** Cinco painéis passaram a ser controlados por abas acessíveis, com apenas um painel visível por vez. A navegação recebeu teclado, rolagem horizontal por toque, cabeçalho compacto e o logotipo UK oficial.
+**Banco/produção:** Nenhuma migration, consulta de banco ou alteração em Neon/Render foi realizada.
+**Testes:** 8 testes de contrato passaram; `node --check`, `npm.cmd run check` e `git diff --check` passaram. A validação visual/autenticada foi bloqueada porque o servidor local exige `DATABASE_URL`, `JWT_SECRET` e `ADMIN_SENHA` ausentes.
+**Status:** Implementação preparada para homologação local, sem commit, push ou deploy.
+
+## Registro — correção exclusiva da navegação desktop das abas
+
+**Data:** 2026-11-29
+**Gatilho:** AFILIADOS
+**Solicitação:** Corrigir somente a versão PC, mantendo a versão mobile aprovada.
+**Diagnóstico:** O painel de comunicados era duplicado pelo JavaScript e a faixa desktop não tinha uma regra explícita de linha única.
+**Arquivos modificados:** `public/afiliados-uk.js`, `public/uk-portao.css`.
+**Alterações:** Comunicados reutiliza o painel existente; desktop usa faixa flexível sem quebra, com largura proporcional e overflow localizado. Regras mobile não foram alteradas.
+**Banco/produção:** Nenhuma alteração em banco, Neon, Render ou backend.
+**Testes:** `node --check`, 8 testes de contrato, `npm.cmd run check` e `git diff --check` passaram. O navegador permaneceu bloqueado pela ausência das variáveis locais obrigatórias do servidor.
+**Status:** Parcial, aguardando homologação visual desktop em localhost, sem commit, push ou deploy.

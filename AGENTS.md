@@ -259,3 +259,45 @@ Nenhuma funcionalidade deve ser descrita como homologada sem evidência no ambie
 **Situação atual:** Parcial, minuta preparada para aplicação controlada no PostgreSQL local.
 **Pendências:** Configurar explicitamente uma conexão local `utilike_local`, aplicar primeiro a migration 016 e depois a 017 somente com autorização operacional para SQL local; revisar juridicamente antes de qualquer publicação.
 **Próxima etapa recomendada:** Executar as migrations em uma sessão local confirmada, consultar a versão criada e manter o status como rascunho até aprovação administrativa e jurídica.
+
+### Registro - encapsulamento visual e responsividade da área de afiliados
+
+**Data:** 2026-11-29
+**Gatilho:** AFILIADOS
+**Solicitação do administrador:** Corrigir a navegação interna, o layout desktop/mobile e o cabeçalho da área do afiliado sem reconstruir o sistema nem alterar regras financeiras.
+**Diagnóstico realizado:** Os cinco controles existiam, mas os conteúdos permaneciam visíveis simultaneamente, sem associação acessível entre abas e painéis. O cabeçalho permitia quebra excessiva e não reutilizava o componente visual UK.
+**Arquivos analisados:** `public/afiliados.html`, `public/afiliados-uk.js`, `public/uk-portao.css` e padrões de identidade visual UK existentes em `public/carrinho.html` e `public/login.html`.
+**Arquivos modificados:** `public/afiliados.html`, `public/afiliados-uk.js`, `public/uk-portao.css`.
+**Arquivos criados:** `tests/afiliados-layout.test.js`.
+**Arquivos excluídos:** Nenhum.
+**Alterações no backend:** Nenhuma. O bloqueio de aceite, as permissões administrativas e as rotas existentes foram preservados.
+**Alterações no frontend:** Painéis encapsulados com abas acessíveis, navegação por teclado, faixa horizontal com toque no desktop estreito/mobile, cabeçalho compacto e logotipo UK oficial restaurado.
+**Alterações no banco de dados:** Nenhuma. Neon, Render e produção não foram acessados ou alterados.
+**Testes executados:** `node --test tests/afiliados-layout.test.js tests/afiliados-regulamento.test.js`, `node --check public/afiliados-uk.js`, `npm.cmd run check` e `git diff --check`.
+**Resultado dos testes:** 8 testes passaram; verificações de sintaxe e integridade do diff passaram. A validação runtime/browser não foi concluída porque o servidor local exige variáveis de ambiente ausentes (`DATABASE_URL`, `JWT_SECRET` e `ADMIN_SENHA`).
+**Commit realizado:** Não
+**Push realizado:** Não
+**Situação atual:** Implementação preparada para homologação local.
+**Pendências:** Reexecutar a verificação visual/autenticada em `localhost:3000` com ambiente de homologação local configurado.
+**Próxima etapa recomendada:** Validar as larguras 320, 360, 390, 430, tablet e desktop com sessão de afiliado de teste, sem publicar em produção.
+
+### Registro - correção exclusiva da navegação desktop das abas
+
+**Data:** 2026-11-29
+**Gatilho:** AFILIADOS
+**Solicitação do administrador:** Corrigir somente a versão PC, mantendo a versão mobile aprovada.
+**Diagnóstico realizado:** A rotina de comunicados procurava apenas `affiliateNotices` e criava um painel duplicado em vez de reutilizar `panel-comunicados`. A regra de abas desktop também não tinha uma media query explícita para garantir a faixa única.
+**Arquivos analisados:** `public/afiliados.html`, `public/afiliados-uk.js`, `public/uk-portao.css` e `tests/afiliados-layout.test.js`.
+**Arquivos modificados:** `public/afiliados-uk.js`, `public/uk-portao.css`.
+**Arquivos criados:** Nenhum.
+**Arquivos excluídos:** Nenhum.
+**Alterações no backend:** Nenhuma.
+**Alterações no frontend:** Comunicados passou a reutilizar o painel existente; a faixa desktop recebeu `display:flex`, `flex-wrap:nowrap`, alinhamento central, largura proporcional e overflow localizado. Nenhuma regra mobile foi alterada.
+**Alterações no banco de dados:** Nenhuma.
+**Testes executados:** `node --check public/afiliados-uk.js`, testes de layout e regulamento, `npm.cmd run check` e `git diff --check`.
+**Resultado dos testes:** 8 testes passaram; sintaxe, check do projeto e diff passaram. O navegador não foi executado por ausência das variáveis locais obrigatórias do servidor.
+**Commit realizado:** Não
+**Push realizado:** Não
+**Situação atual:** Parcial, aguardando homologação visual desktop em localhost.
+**Pendências:** Executar alternância real das cinco abas em navegador com ambiente local configurado.
+**Próxima etapa recomendada:** Validar PC e não regressão mobile nas larguras autorizadas, sem alterar produção.
