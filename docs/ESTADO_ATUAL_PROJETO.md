@@ -54,3 +54,61 @@ CHECKOUT: validar o schema 008 em branch de teste e completar o fluxo sem cobran
 ## Investigação de estabilidade após c31d5eb
 
 O commit c31d5eb apresenta localmente `ReferenceError` na inicialização por remoção da função compartilhada `lerCatalogoPublico`. A correção local restaura as duas funções de catálogo e o filtro compartilhado; a inicialização e rotas selecionadas foram verificadas com banco simulado, sem SQL real. Os logs completos do Render ainda são necessários para confirmar a exceção observada no deploy; os fluxos autenticados e o ambiente de produção não foram homologados.
+
+## Homologação incremental do PostgreSQL local — 2026-11-29
+
+- O iniciador oficial [INICIAR_UTI_LIKE_LOCAL.bat](../INICIAR_UTI_LIKE_LOCAL.bat) iniciou o servidor em `localhost:3000` exclusivamente contra `127.0.0.1:5432/utilike_local`, sem alterar o arquivo do iniciador.
+- O [server.js](../server.js) passou a recusar conexão remota em modo local, validar o schema necessário sem DDL no startup e preservar o catálogo JSON local quando `importacao_urls` está vazio.
+- As migrations 014, 015, 016, 017 e 018 foram executadas somente no PostgreSQL local após backup verificado. A 017 permanece como rascunho não publicado.
+- Foram homologados localmente saúde do banco, catálogo público, login, cadeia de três níveis, comunicados com leitura individual, política financeira, ciclo fechado, pagamento simulado idempotente e persistência após reinício.
+- O banco local contém somente dados fictícios de homologação criados nesta etapa: três afiliados, um comunicado, uma política, um ciclo fechado e um pagamento simulado confirmado.
+- O catálogo contém 75 itens na fotografia local; três itens não-CJ foram retornados publicamente. Os 72 itens CJ permanecem bloqueados pelo portão seguro por dependências de schema/curadoria/tradução, sem importação ou publicação automática.
+- Esta etapa não acessou Neon/Render, não alterou produção, não executou pagamentos reais, checkout/gateway, Cronjob ou robôs.
+- Testes automatizados: check do projeto, sintaxe e diff passaram; o conjunto focado teve 20 aprovados e 8 falhas legadas em `tests/checkout-sacola.test.js`, fora do núcleo da integração local.
+- Situação: implementação local parcial e preparada para avaliação; não considerar produção homologada.
+## Central de Pagamentos — estado em 2026-11-30
+
+O núcleo de afiliados possui uma Central de Pagamentos integrada ao ledger financeiro 015. A migration incremental 019 foi aplicada somente em `utilike_local` após backup em `../.backups/central-pagamentos-20261130/utilike_local.dump`. A fila usa ciclos fechados, Meta A/B, paginação, busca e situação; a confirmação manual baixa somente os lançamentos vinculados, em transação, sem transferência Pix por API.
+
+O fluxo foi testado com dados fictícios e os dados temporários foram removidos. O pagamento histórico de homologação sem lançamentos foi preservado para auditoria; novas rotas não permitem reproduzir essa inconsistência. A rede do afiliado apresenta Filhos e Netos separadamente, com paginação e sem dados sensíveis.
+
+Implementado e testado localmente; ainda depende de homologação visual final em `localhost:3000` com o iniciador oficial. Neon, Render e produção não foram acessados.
+
+## Entrada de afiliados, regulamento e gestão local — 2026-11-30
+
+Implementado localmente o fluxo separado de cliente/afiliado, a página pública de termos versionados, validação server-side por versão/hash/token, notificações idempotentes na Central do cliente, aba administrativa independente com paginação 25, raiz CENTRAL e correção transacional de vigência de políticas. A migration 020 foi aplicada somente em 'utilike_local'.
+
+Após backup verificável em '.backups/afiliados-correcao-20261130/utilike_local.dump', foram removidos somente 'homolog-a', 'homolog-b', 'homolog-c', dependentes e pagamento isolado; Ricardo Santos e auditorias legítimas foram preservados. A única minuta local continua 'rascunho'; não foi publicada automaticamente. Sintaxe, check, diff e 16 testes focados passaram. A homologação visual/autenticada e a validação runtime/browser permanecem pendentes; Neon, Render e produção não foram acessados.
+
+## Correção da rede relativa — 2026-11-30
+
+A Minha Rede agora usa somente a consulta financeira paginada para o afiliado autenticado, com Filhos e Netos separados, patrocinador direto e proteção contra respostas fora de ordem. A rota administrativa não é usada como rede pessoal. A aba administrativa foi renomeada para Central de Pagamentos e a gestão cadastral permanece no resumo administrativo.
+
+A auditoria somente leitura confirmou `homolog-a → homolog-b → homolog-c` e preservou o pagamento histórico confirmado de `homolog-c`, sem vínculos de ledger. Nesta correção não houve escrita no banco nem criação de dados fictícios. A validação visual autenticada continua pendente.
+
+## Ponto 01 — Meu Desempenho e detalhes das comissões — 2026-12-01
+
+Implementado exclusivamente na área individual do afiliado. A aba Meu Desempenho identifica o ciclo 22–21, consulta vendas diretas e distingue comissões apuradas, pendentes, canceladas, acumuladas, liberadas e total a receber. Comissões apuradas e da rede são links que abrem `detalhes-comissao.html`; o total não é link.
+
+A página de detalhes reutiliza o ledger financeiro, políticas e ciclos existentes. Exibe comissões diretas em pendentes/concluídas/canceladas e rede em Filhos/Netos, com pesquisa, paginação PostgreSQL de 25 registros e interface responsiva. Nenhuma migration foi criada e nenhum dado financeiro foi alterado.
+
+Nenhuma funcionalidade da Gerência de Afiliados foi modificada. Neon, Render, checkout, pagamentos reais e deploy não foram acessados. A nova instância foi iniciada localmente em `http://localhost:3001/utilike_local`; `localhost:3000` continua com uma instância anterior e não foi encerrada.
+## Auditoria incremental do Ponto 01 - 2026-11-30
+
+O detalhamento direto foi corrigido para normalizar o ciclo efetivo, associar snapshots ao item correspondente e informar o total de produtos do pedido. O detalhamento da rede prioriza os valores do ledger por origem, mantendo a separacao entre apto, acumulado e pago. Check, sintaxe, diff e 7 testes focados passaram; o servidor local respondeu 200 em `/api/saude`, e as APIs financeiras sem sessao recusaram acesso. A homologacao visual autenticada ainda nao foi realizada. A Gerencia de Afiliados permaneceu intacta.
+
+## Pontos 02 a 05 - estado em 2026-11-30
+
+O servidor local foi confirmado em 127.0.0.1:5432/utilike_local e http://localhost:3000. A implementacao parcial inclui cadastro com endereco, identificadores multiplos no login, consulta de estado de afiliacao, preservacao de atribuicao persistida, recuperacao publica generica e gestao paginada. Nao houve migration nem escrita estrutural. Ponto 01 e interface financeira permanecem preservados. A homologacao autenticada e a centralizacao completa do contador de notificacoes ainda estao pendentes.
+
+
+## GATILHO LAYOUT PONTO 01 - 2026-12-01
+
+O padrão visual compartilhado foi iniciado em `public/layout.css`. A Central da Administração agora separa a identidade institucional da faixa com seis atalhos administrativos, preservando as abas e o conteúdo funcional. Campanhas, notificações e produto reutilizam o logo UK e o padrão azul/escuro aprovado. A vitrine principal, checkout, autenticação, afiliados, Cronjob, integrações e banco permanecem fora da alteração.
+
+Estado: implementação visual parcial, pendente de homologação em localhost e atualização deste documento com os resultados efetivamente verificados.
+
+
+### Atualizacao de validacao - GATILHO LAYOUT - 2026-12-01
+
+A versao atual foi iniciada em `http://localhost:3001` porque `localhost:3000` ja estava ocupado por uma instancia anterior, preservada sem encerramento. `npm.cmd run check` e `git diff --check` passaram. A checagem de links locais das cinco paginas prioritarias nao encontrou destinos ausentes. O navegador confirmou azul institucional, navegacao preta/branca e ausencia de overflow horizontal na pagina de produto em 320, 360, 390, 430, 768, 1024 e 1366 px. As paginas administrativas redirecionaram para login sem sessao; homologacao autenticada permanece pendente.

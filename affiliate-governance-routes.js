@@ -18,7 +18,14 @@ module.exports = function affiliateGovernanceRoutes({ pool, auth, soAdmin }) {
     if (raw === 'EXCLUIDO' || raw === 'REMOVIDO') return 'excluido';
     return raw.toLowerCase() || 'em_analise';
   };
-  const dbStatus = value => ({ ativo: 'ATIVO', em_analise: 'EM_ANALISE', suspenso: 'SUSPENSO', desativado: 'DESATIVADO', excluido: 'EXCLUIDO' }[value] || null);
+  const dbStatus = value => ({ ativo: 'ATIVO', em_analise: 'EM_ANALISE', negado: 'NEGADO', suspenso: 'SUSPENSO', desativado: 'DESATIVADO', excluido: 'EXCLUIDO' }[value] || null);
+  const notify = async (usuario, next) => {
+    const conta = await pool.query('SELECT 1 FROM public.contas WHERE usuario=$1', [usuario]);
+    if (!conta.rowCount) return;
+    const client = await pool.query('INSERT INTO public.vitrine_clientes(usuario) VALUES($1) ON CONFLICT(usuario) DO UPDATE SET usuario=EXCLUDED.usuario RETURNING id', [usuario]);
+    const labels = { ativo: 'aprovada', negado: 'negada', suspenso: 'suspensa', desativado: 'desativada' };
+    await pool.query(`INSERT INTO public.vitrine_notificacoes(cliente_id,tipo,titulo,corpo,evento_chave) VALUES($1,'aviso',$2,$3,$4) ON CONFLICT(cliente_id,evento_chave) DO NOTHING`, [client.rows[0].id, 'Atualização da afiliação', `Sua solicitação de afiliação foi ${labels[next] || next}.`, `afiliacao:${usuario}:${next}`]);
+  };
   const eligible = value => status(value) === 'ativo';
   const reason = value => text(value, 500);
 
@@ -106,7 +113,7 @@ module.exports = function affiliateGovernanceRoutes({ pool, auth, soAdmin }) {
 
   router.patch('/admin/afiliados/:id/status', auth, soAdmin, wrap(async (req, res) => {
     const next = status(req.body?.status), value = dbStatus(next), why = reason(req.body?.motivo);
-    if (!value || !['ativo', 'suspenso', 'desativado'].includes(next)) return res.status(400).json({ erro: 'Status administrativo inválido.' });
+    if (!value || !['ativo', 'negado', 'suspenso', 'desativado'].includes(next)) return res.status(400).json({ erro: 'Status administrativo inválido.' });
     if ((next === 'suspenso' || next === 'desativado') && why.length < 3) return res.status(400).json({ erro: 'Informe o motivo administrativo.' });
     const client = await pool.connect();
     try {
@@ -117,6 +124,7 @@ module.exports = function affiliateGovernanceRoutes({ pool, auth, soAdmin }) {
       const updated = await client.query(`UPDATE public.afiliados SET status=$2,status_motivo=$3,aprovado_em=CASE WHEN $2='ATIVO' THEN COALESCE(aprovado_em,now()) ELSE aprovado_em END,aprovado_por=CASE WHEN $2='ATIVO' THEN $4 ELSE aprovado_por END,desativado_em=CASE WHEN $2='DESATIVADO' THEN now() ELSE desativado_em END,desativado_por=CASE WHEN $2='DESATIVADO' THEN $4 ELSE desativado_por END WHERE id=$1 RETURNING id,usuario,status,status_motivo,aprovado_em,desativado_em`, [before.id, value, why, user(req.user.usuario)]);
       await client.query('INSERT INTO public.afiliado_auditoria(afiliado_id,administrador_usuario,acao,status_anterior,status_novo,motivo) VALUES($1,$2,$3,$4,$5,$6)', [before.id, user(req.user.usuario), next === 'ativo' ? 'aprovar_ou_reativar' : next, status(before.status), next, why]);
       await client.query('COMMIT');
+      await notify(before.usuario, next).catch(() => {});
       res.json({ ok: true, afiliado: { ...updated.rows[0], status: next } });
     } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; } finally { client.release(); }
   }));

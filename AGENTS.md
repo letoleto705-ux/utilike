@@ -107,6 +107,18 @@ O historico deve permanecer em ordem cronologica e registrar somente fatos verif
 **Pendencias:** Remover o arquivo do indice do Git somente mediante autorizacao explicita, caso ele precise se tornar exclusivamente local.
 **Proxima etapa recomendada:** Consultar este arquivo antes de qualquer novo servico.
 
+### Registro - correção local de entrada, regulamento, notificações e gestão
+
+**Data:** 2026-11-30
+**Gatilho:** AFILIADOS
+**Solicitação:** Reorganizar Afilie-se, separar cliente/afiliado, exigir leitura declarada do regulamento oficial, integrar notificações, criar gestão independente, preservar CENTRAL/Ricardo, limpar homologações fictícias e corrigir vigência de políticas localmente.
+**Diagnóstico:** O cadastro aceitava somente um booleano de termos; não havia leitura pública versionada com validação server-side; notificações não eram idempotentes na Central do cliente; a gestão estava no resumo; e `homolog-*` incluía pagamento confirmado sem ledger.
+**Arquivos modificados:** `server.js`, `affiliate-regulation-routes.js`, `affiliate-governance-routes.js`, `affiliate-finance-routes.js`, `public/login.html`, `public/login-uk.js`, `public/gerencia-afiliados.html`, `public/afiliados-uk.js` e testes.
+**Arquivos criados:** `public/termos.html`, `public/termos.js`, `public/affiliate-governance-admin.js`, `database/020_vitrine_notificacoes_eventos.sql`.
+**Banco:** Backup `.backups/afiliados-correcao-20261130/utilike_local.dump`, SHA-256 `86FD8E4839AD2F847B570201368B9C152A5A3174C2F6BBE85FFEECEAC93719AE`; migration 020 aplicada somente em `utilike_local`; `homolog-a/b/c` e dependentes foram removidos após backup; Ricardo permaneceu ativo sob CENTRAL; a minuta 1.0 continua rascunho e não foi publicada.
+**Testes:** Auditoria/exclusão transacional local, sintaxe, `npm.cmd run check`, `git diff --check` e 16 testes focados passaram. Neon, Render, produção, cobranças e pagamentos reais não foram acessados.
+**Situação atual:** Parcial, preparada para homologação local; validação runtime/browser especializada e homologação visual/autenticada permanecem pendentes.
+
 ## REGRA DE CONTINUIDADE
 
 Antes de iniciar um novo servico, consultar este arquivo para compreender o contexto do projeto. Ao concluir uma alteracao autorizada, atualizar o historico com as operacoes efetivamente realizadas. O historico deve ser compreensivel para o administrador e nunca deve conter senhas, tokens, dados pessoais ou connection strings.
@@ -301,3 +313,142 @@ Nenhuma funcionalidade deve ser descrita como homologada sem evidência no ambie
 **Situação atual:** Parcial, aguardando homologação visual desktop em localhost.
 **Pendências:** Executar alternância real das cinco abas em navegador com ambiente local configurado.
 **Próxima etapa recomendada:** Validar PC e não regressão mobile nas larguras autorizadas, sem alterar produção.
+
+### Registro - alerta individual de novos comunicados
+
+**Data:** 2026-11-29
+**Gatilho:** AFILIADOS
+**Solicitação do administrador:** Adicionar alerta animado no botão Comunicados, com reconhecimento individual persistido por afiliado.
+**Diagnóstico realizado:** A tabela existente armazenava apenas `lida_em` global no comunicado; não havia estado individual nem contador de pendências.
+**Arquivos analisados:** `server.js`, `public/afiliados.html`, `public/afiliados-uk.js`, `public/uk-portao.css`, `public/gerencia-afiliados.html`, `public/gerencia-afiliados-uk.js` e migrations existentes.
+**Arquivos modificados:** `server.js`, `public/afiliados.html`, `public/afiliados-uk.js`, `public/uk-portao.css`.
+**Arquivos criados:** `database/018_afiliados_comunicados_leitura.sql`, `tests/afiliados-comunicados.test.js`.
+**Arquivos excluídos:** Nenhum.
+**Alterações no backend:** Criados status de pendências e reconhecimento transacional idempotente, sempre vinculado ao afiliado autenticado; filtros consideram ativo, destinatário e expiração.
+**Alterações no frontend:** Contador e pulsação suave no botão Comunicados, polling de 60 segundos, reconhecimento somente após abertura e fallback acessível para movimento reduzido.
+**Alterações no banco de dados:** Migration 018 preparada, não executada. Neon/Render e produção não foram alterados.
+**Testes executados:** `node --check server.js`, `node --check public/afiliados-uk.js`, 11 testes de contrato, `npm.cmd run check` e `git diff --check`.
+**Resultado dos testes:** 11 testes passaram. A validação visual/autenticada aguarda configuração do PostgreSQL local e das variáveis do servidor.
+**Commit realizado:** Não
+**Push realizado:** Não
+**Situação atual:** Parcial, preparada para homologação local.
+**Pendências:** Aplicar a migration 018 somente em `utilike_local` com autorização operacional e testar dois afiliados com estados independentes.
+**Próxima etapa recomendada:** Homologar abertura, falha de reconhecimento, sincronização entre dispositivos e preservação dos layouts desktop/mobile.
+
+### Registro - modernização da Gerência de Afiliados
+
+**Data:** 2026-11-29
+**Gatilho:** AFILIADOS
+**Solicitação do administrador:** Modernizar `public/gerencia-afiliados.html` com cabeçalho azul fixo, logo UK, navegação administrativa encapsulada em oito módulos e responsividade PC/mobile.
+**Diagnóstico realizado:** A página apresentava cartões em fluxo único; a política financeira era injetada dinamicamente no final do dashboard; governança e regulamento também eram criados/reutilizados por JavaScript. A migration 015 existe no repositório, mas suas rotas dependem de `public.afiliado_politicas_financeiras`; não foi aplicada nem substituída.
+**Arquivos analisados:** `public/gerencia-afiliados.html`, `public/gerencia-afiliados-uk.js`, `public/affiliate-finance-admin.js`, `public/uk-portao.css`, `server.js`, `affiliate-finance-routes.js`, `database/015_afiliados_motor_financeiro.sql` e testes de afiliados.
+**Arquivos modificados:** `public/gerencia-afiliados.html`, `public/gerencia-afiliados-uk.js`, `public/uk-portao.css` e este arquivo.
+**Arquivos criados:** `public/gerencia-afiliados-finance-placement.js`, `tests/gerencia-afiliados-layout.test.js`.
+**Arquivos excluídos:** Nenhum.
+**Alterações no backend:** Nenhuma. A proteção administrativa existente e as rotas financeiras foram preservadas.
+**Alterações no frontend:** Cabeçalho azul sticky com logo UK e links pretos/brancos; oito abas acessíveis com troca de um painel por vez, teclado, overflow horizontal localizado e posicionamento do módulo financeiro dinâmico no painel próprio. Governança e regulamento continuam nos componentes/IDs existentes.
+**Alterações no banco de dados:** Nenhuma. A migration 015 não foi executada; Neon, Render e produção não foram acessados.
+**Testes executados:** `node --test tests/gerencia-afiliados-layout.test.js tests/afiliados-layout.test.js tests/afiliados-regulamento.test.js tests/afiliados-comunicados.test.js`, `node --check` nos scripts administrativos, `npm.cmd run check`, `git diff --check` e tentativa segura de `npm.cmd start`.
+**Resultado dos testes:** 17 testes passaram, sintaxe/check/diff passaram. O servidor não iniciou por ausência de `DATABASE_URL`, `JWT_SECRET` e `ADMIN_SENHA`; portanto não houve teste visual/autenticado em navegador.
+**Commit realizado:** Não
+**Push realizado:** Não
+**Situação atual:** Parcial, preparada para homologação local.
+**Pendências:** Configurar explicitamente o ambiente local seguro, confirmar `utilike_local`, aplicar 015 somente com autorização operacional separada e testar os oito módulos no navegador com sessão administrativa.
+**Próxima etapa recomendada:** Reexecutar homologação visual PC/mobile e consultar a causa HTTP real da integração após o ambiente local estar configurado, sem acessar Neon/Render.
+### Registro - Central de Pagamentos e rede de dois níveis
+
+**Data:** 2026-11-30
+**Gatilho:** AFILIADOS
+**Solicitação do administrador:** Implementar a Central de Pagamentos, fechamento/recuperação de ciclos, baixa Pix manual idempotente e navegação Filhos/Netos exclusivamente no PostgreSQL local `utilike_local`.
+**Diagnóstico realizado:** A migration 015 e o motor financeiro existiam, mas a rota de pagamentos aceitava valor e chave Pix enviados pelo cliente, permitia pagamento sem lançamentos correspondentes e exigia referência bancária na confirmação. A área administrativa não possuía fila paginada da Central, e a área do afiliado não separava Filhos e Netos em consultas paginadas.
+**Arquivos analisados:** `AGENTS.md`, `docs/HISTORICO_DESENVOLVIMENTO.md`, `docs/ESTADO_ATUAL_PROJETO.md`, `server.js`, `affiliate-finance.js`, `affiliate-finance-routes.js`, `database/015_afiliados_motor_financeiro.sql`, `public/gerencia-afiliados.html`, `public/gerencia-afiliados-uk.js`, `public/afiliados.html`, `public/afiliados-uk.js` e testes financeiros/layout.
+**Arquivos modificados:** `server.js`, `affiliate-finance.js`, `affiliate-finance-routes.js`, `public/gerencia-afiliados.html`, `public/afiliados.html`.
+**Arquivos criados:** `database/019_afiliados_central_pagamentos.sql`, `public/affiliate-payment-central.js`, `public/affiliate-payment-central.css`, `public/affiliate-network-ui.js`.
+**Arquivos excluídos:** Nenhum.
+**Alterações no backend:** A Central passou a listar somente saldo habilitado de ciclos fechados, com Meta A/B, paginação, filtros e busca. A preparação do pagamento deriva o valor do ledger e da chave Pix cadastrada, cria vínculos em transação e impede saldo inexistente, duplicidade, ciclo aberto e afiliado sem chave. A confirmação não exige comprovante ou referência, revalida e marca cada lançamento como `PAGA` em transação, registra transições/auditoria e rejeita repetição. A inicialização local abre o ciclo vigente e reconcilia ciclos anteriores pendentes; o fuso do ciclo é `America/Recife`. A rede consulta somente um nível por vez, até Filhos ou Netos.
+**Alterações no frontend:** A Gerência recebeu a Central dentro de Pagamentos e Comissões, com resumo, busca, filtros, paginação, chave Pix restrita ao admin, confirmação explícita e indicador verde apenas para pagamento confirmado. A área do afiliado recebeu abas Filhos/Netos e paginação sem expor dados sensíveis. Nenhuma página HTML redundante foi criada.
+**Alterações no banco de dados:** Backup local verificável criado em `.backups/central-pagamentos-20261130/utilike_local.dump`; conexão confirmada em `127.0.0.1:5432/utilike_local`. Aplicada somente a migration incremental 019 com três índices da Central. Neon, Render e produção não foram acessados.
+**Testes executados:** `node --check` dos módulos alterados, `npm.cmd run check`, 18 testes focados de financeiro/central/layout, `git diff --check`, login administrativo local, consulta da Central, preparação/confirmacão de pagamento fictício, rejeição de duplicidade e saldo inexistente, rede Filhos/Netos e verificação pós-limpeza dos dados fictícios.
+**Resultado dos testes:** Sintaxe, check e 18 testes passaram. O fluxo integrado local passou: Meta B reteve indireta, baixa marcou ledger como `PAGA`, duplicidade e saldo sem lançamentos retornaram HTTP 409, e o histórico financeiro anterior permaneceu preservado. O servidor novo foi validado em `localhost:3001` porque `localhost:3000` já estava ocupado por uma instância existente; nenhum processo foi encerrado.
+**Commit realizado:** Não
+**Push realizado:** Não
+**Situação atual:** Implementação local preparada para homologação visual final; não considerar produção concluída.
+**Pendências:** Revisar visualmente a Central em desktop/mobile com sessão administrativa no endereço oficial `localhost:3000`, confirmar a política de retenção do registro histórico sem lançamentos e manter os dados de homologação claramente separados dos dados reais.
+**Próxima etapa recomendada:** Reiniciar o servidor pelo `INICIAR_UTI_LIKE_LOCAL.bat` em janela autorizada, abrir Gerência de Afiliados e verificar a Central em 320, 390, 768 e desktop, sem executar Pix real.
+
+### Registro - correção definitiva da rede relativa e separação da Central
+
+**Data:** 2026-11-30
+**Gatilho:** AFILIADOS
+**Solicitação do administrador:** Corrigir a Minha Rede em dois níveis relativos, não confundir administrador com patrocinador, separar gestão cadastral da Central de Pagamentos e auditar registros `homolog-*` sem criar novos dados fictícios no banco principal.
+**Diagnóstico realizado:** A rede era renderizada simultaneamente pelo script legado e pelo script paginado, e a rota legada entregava árvore administrativa completa. A rota financeira já possuía CTE limitada a dois níveis, mas não restringia explicitamente a identidade de afiliado nem retornava o patrocinador direto para a apresentação. A aba administrativa ainda se chamava Pagamentos e Comissões e mantinha uma lista financeira legada no mesmo painel.
+**Arquivos analisados:** `AGENTS.md`, `docs/HISTORICO_DESENVOLVIMENTO.md`, `docs/ESTADO_ATUAL_PROJETO.md`, `affiliate-finance-routes.js`, `server.js`, `public/afiliados.html`, `public/afiliados-uk.js`, `public/affiliate-network-ui.js`, `public/gerencia-afiliados.html`, `public/gerencia-afiliados-uk.js` e testes relacionados.
+**Arquivos modificados:** `affiliate-finance-routes.js`, `server.js`, `public/afiliados-uk.js`, `public/affiliate-network-ui.js`, `public/gerencia-afiliados.html` e este arquivo.
+**Arquivos criados:** `tests/afiliados-genealogia-relativa.test.js`.
+**Arquivos excluídos:** Nenhum.
+**Alterações no backend:** A consulta financeira da rede exige perfil de afiliado autenticado, resolve o nível relativo a partir do próprio usuário, pagina no PostgreSQL e retorna patrocinador direto; a resposta administrativa explicita que não é uma Minha Rede do administrador. Nenhuma regra de comissão ou patrocinador persistido foi alterada.
+**Alterações no frontend:** Removida a segunda renderização legada da rede; Filhos e Netos usam uma única consulta por vez, com proteção contra respostas fora de ordem, mensagens coerentes para zero resultado e patrocinador direto visível. A aba passou a se chamar Central de Pagamentos e o painel financeiro não exibe a lista cadastral legada.
+**Alterações no banco de dados:** Nenhuma inserção, atualização, exclusão, migration nova ou pagamento. Foi feita somente consulta de auditoria no `utilike_local`: `homolog-a` é patrocinado por `admin`, `homolog-b` por `homolog-a` e `homolog-c` por `homolog-b`; há um pagamento histórico confirmado de `homolog-c` no valor de R$ 10,00, sem vínculos de ledger, preservado sem alteração.
+**Testes executados:** Auditoria SQL somente leitura, `node --check` nos módulos alterados, `node --test tests/afiliados-genealogia-relativa.test.js tests/afiliados-central-pagamentos.test.js tests/afiliados-3-niveis.test.js` e `git diff --check`.
+**Resultado dos testes:** 10 testes passaram; sintaxe e diff passaram. Não foram criados dados fictícios nesta correção e não houve acesso a Neon, Render ou produção.
+**Commit realizado:** Não
+**Push realizado:** Não
+**Situação atual:** Implementação local preparada para homologação visual, sem homologação de produção.
+**Pendências:** Validar visualmente com sessão de afiliado real de homologação, usando somente registros autorizados pelo administrador, e revisar separadamente o pagamento histórico sem vínculo antes de qualquer decisão de retenção.
+**Próxima etapa recomendada:** Abrir `Minha Rede` com afiliados autorizados e confirmar as cadeias relativas em desktop/mobile; não executar inserts, pagamentos ou exclusões durante o teste.
+
+### Registro - Ponto 01: Meu Desempenho e detalhamento das comissões
+
+**Data:** 2026-12-01
+**Gatilho:** AFILIADOS
+**Solicitacao do administrador:** Implementar o Ponto 01 exclusivamente na área individual do afiliado: ciclo vigente, vendas diretas, comissões apuradas, rede, total a receber, nova página de detalhamento, paginação 25, pesquisa e responsividade, sem alterar a Gerência.
+**Diagnostico realizado:** A aba Meu Desempenho exibia valores legados misturados e não tinha navegação para detalhamento; o motor financeiro já fornece ledger, políticas, ciclos e estados, mas faltavam consultas individuais paginadas e uma página privada de detalhes.
+**Arquivos analisados:** `AGENTS.md`, `agent.md`, documentação de estado/histórico, `public/afiliados.html`, `public/afiliados-uk.js`, `public/affiliate-network-ui.js`, `public/uk-portao.css`, `affiliate-finance.js`, `affiliate-finance-routes.js`, `affiliate-chain.js`, `affiliate-pricing.js`, `affiliate-extra.js`, `server.js`, migrations 015/019/020 e testes de afiliados.
+**Arquivos modificados:** `affiliate-finance-routes.js`, `public/afiliados.html`, `public/afiliados-uk.js`, `public/uk-portao.css`, `server.js`, `docs/ESTADO_ATUAL_PROJETO.md`, `docs/HISTORICO_DESENVOLVIMENTO.md`, `AGENTS.md`, `agent.md`.
+**Arquivos criados:** `public/detalhes-comissao.html`, `public/detalhes-comissao.js`, `tests/afiliados-desempenho.test.js`.
+**Arquivos excluidos:** Nenhum.
+**Alteracoes no backend:** Criadas consultas autenticadas de desempenho, detalhes diretos e totais da rede, utilizando ledger/ciclos/políticas existentes e dados legados somente como compatibilidade. A página exige autenticação e as APIs usam a identidade do backend. Não foram criadas regras novas de comissão nem migration.
+**Alteracoes no frontend:** Meu Desempenho passou a identificar o ciclo 22–21, mostrar vendas reais, comissões diretas, rede e total apto. Os títulos financeiros são links somente para suas respectivas seções. Criada página privada com estados direto pendente/concluído/cancelado, rede Filhos/Netos, pesquisa, paginação 25 e botão de retorno.
+**Alteracoes no banco de dados:** Nenhuma migration ou escrita financeira. Nenhum dado fictício foi criado. Neon, Render, pagamento e cobrança não foram acessados.
+**Testes executados:** `node --check server.js`, `node --check affiliate-finance-routes.js`, `node --check public/afiliados-uk.js`, `node --check public/detalhes-comissao.js`, `npm.cmd run check`, testes focados de desempenho/rede/financeiro e `git diff --check`.
+**Resultado dos testes:** 12 testes focados passaram; a proteção da página retornou 302 sem autenticação, a API retornou 401 sem autenticação e, como administrador autenticado somente para sonda, desempenho retornou 200 com ciclo e total. A instância atualizada ficou disponível localmente em `localhost:3001`; `localhost:3000` permanece ocupado por uma instância anterior e não foi encerrada.
+**Commit realizado:** Não
+**Push realizado:** Não
+**Situacao atual:** Implementado e testado em sintaxe/contratos/local runtime; homologacao visual autenticada com afiliado real permanece pendente.
+**Pendencias:** Validar com usuário afiliado autorizado em `localhost:3001`, conferir ledger real, pedidos reais, imagens históricas, metas, estornos e transição de ciclo. Não executar pagamento real.
+**Proxima etapa recomendada:** Abrir Meu Desempenho e os dois detalhamentos em navegador autenticado de homologação local, sem alterar a Gerência de Afiliados ou dados financeiros.
+### Registro - auditoria incremental do Ponto 01
+
+**Data:** 2026-11-30
+**Gatilho:** AFILIADOS
+**Solicitacao:** Revisar a implementacao do Ponto 01 antes da avaliacao manual, preservando a area administrativa e o motor financeiro.
+**Diagnostico realizado:** A auditoria confirmou a implementacao existente e corrigiu a normalizacao do ciclo quando `periodo` e omitido, o snapshot correspondente ao item do pedido e a quantidade total do pedido. A rede prioriza os valores do ledger por afiliado de origem.
+**Arquivos modificados:** `affiliate-finance-routes.js`, `public/detalhes-comissao.js`.
+**Banco:** Nenhuma escrita, migration ou modificacao financeira; servidor somente contra `127.0.0.1:5432/utilike_local`.
+**Testes:** `node --check`, `npm.cmd run check`, 7 testes focados, sondas HTTP locais e `git diff --check` passaram. Sem sessao, pagina protegida retornou 302 e APIs financeiras retornaram 401.
+**Situacao atual:** Implementacao corrigida e testada localmente; homologacao visual autenticada pendente.
+**Restricao confirmada:** Nenhuma funcionalidade da Gerencia de Afiliados foi modificada nesta correcao.
+
+### Registro - Pontos 02 a 05 - 2026-11-30
+
+Implementacao local incremental parcial: cadastro/endereco, login por identificadores, conversao cliente-afiliado, recuperacao publica generica e gestao paginada de cadastrados. Nenhuma migration, deploy, pagamento ou commit foi executado. Ponto 01 e Gerencia de Afiliados foram preservados; homologacao autenticada e completude da Central de Comunicacao permanecem pendentes.
+
+
+### Registro - GATILHO LAYOUT PONTO 01
+
+**Data:** 2026-12-01
+**Gatilho:** LAYOUT
+**Solicitacao do administrador:** Padronizar visualmente a plataforma usando `public/minhas-notificacoes.html` como referência, priorizando `public/admin.html`, sem alterar funcionalidades, banco, autenticação, permissões, integrações ou produção.
+**Diagnostico realizado:** A Central da Administração misturava atalhos na faixa azul, links sem padrão e um script que injetava Campanhas no cabeçalho. `campanhas.html` e `notificacoes.html` usavam cabeçalhos diferentes; `produto.html` já reutilizava a base UK, mas não estava marcado como página interna azul.
+**Arquivos modificados:** `public/admin.html`, `public/produto.html`, `public/campanhas.html`, `public/notificacoes.html` e este arquivo.
+**Arquivo criado:** `public/layout.css`.
+**Banco, backend e produção:** Nenhum SQL, migration, Neon, Render, pagamento, cobrança ou deploy foi executado.
+**Testes:** A executar após a conclusão da padronização: `npm.cmd run check`, verificações de sintaxe, links, responsividade, runtime local e `git diff --check`.
+**Commit/Push:** Não/Não.
+**Situacao atual:** Em execução, aguardando validação local visual.
+**Pendencias:** Homologar as páginas em `localhost:3000` nas larguras autorizadas e atualizar este registro com os resultados verificados.
+
+
+### Atualizacao de validacao - GATILHO LAYOUT - 2026-12-01
+
+A versao atual foi iniciada em `http://localhost:3001` porque `localhost:3000` ja estava ocupado por uma instancia anterior, preservada sem encerramento. `npm.cmd run check` e `git diff --check` passaram. A checagem de links locais das cinco paginas prioritarias nao encontrou destinos ausentes. O navegador confirmou azul institucional, navegacao preta/branca e ausencia de overflow horizontal na pagina de produto em 320, 360, 390, 430, 768, 1024 e 1366 px. As paginas administrativas redirecionaram para login sem sessao; homologacao autenticada permanece pendente.

@@ -1,0 +1,19 @@
+'use strict';
+(async()=>{
+  const root=document.getElementById('affiliateManagement'); if(!root)return;
+  const $=id=>document.getElementById(id), state={page:1,limit:25,q:'',status:''};
+  const esc=value=>String(value??'');
+  const load=async()=>{
+    root.replaceChildren(Object.assign(document.createElement('p'),{className:'muted',textContent:'Carregando afiliados…'}));
+    const params=new URLSearchParams({page:state.page,limit:state.limit,q:state.q,status:state.status});
+    const data=await UK.api('/api/afiliados-governanca/admin/afiliados?'+params);
+    root.replaceChildren();
+    const summary=document.createElement('p');summary.className='tiny muted';summary.textContent=`Página ${data.pagina} · ${data.total} afiliado(s) · exibindo ${data.afiliados.length}`;root.append(summary);
+    const table=document.createElement('table');table.className='admin-affiliate-table';const head=document.createElement('tr');['Afiliado','Status','Patrocinador','Solicitação','Ações'].forEach(x=>{const th=document.createElement('th');th.textContent=x;head.append(th)});const thead=document.createElement('thead');thead.append(head);table.append(thead);const body=document.createElement('tbody');
+    for(const item of data.afiliados){const tr=document.createElement('tr');const identity=document.createElement('td');identity.textContent=`${esc(item.nome||item.usuario)} (@${esc(item.usuario)})`;const status=document.createElement('td');status.textContent=esc(item.status);const sponsor=document.createElement('td');sponsor.textContent=item.patrocinador_usuario?`${item.patrocinador_nome||item.patrocinador_usuario} (@${item.patrocinador_usuario})`:(String(item.patrocinador_id||'').toLowerCase()==='admin'?'CENTRAL':'Sem patrocinador persistido');const date=document.createElement('td');date.textContent=esc(item.solicitacao_em||item.criado_em||'');const actions=document.createElement('td');for(const [label,next] of [['Aprovar','ATIVO'],['Negar','NEGADO'],['Suspender','SUSPENSO'],['Reativar','ATIVO'],['Desativar','DESATIVADO']]){const b=document.createElement('button');b.type='button';b.textContent=label;b.disabled=['NEGADO','DESATIVADO'].includes(String(item.status).toUpperCase())&&next==='ATIVO'&&label==='Reativar'?false:false;b.onclick=async()=>{b.disabled=true;try{await UK.api(`/api/afiliados-governanca/admin/afiliados/${encodeURIComponent(item.id)}/status`,{method:'PATCH',body:JSON.stringify({status:next,motivo:`Ação administrativa: ${label}`})});await load()}catch(e){b.disabled=false;alert(e.message)}};actions.append(b,' ')}tr.append(identity,status,sponsor,date,actions);body.append(tr)}table.append(body);root.append(table);
+    const pager=document.createElement('div');pager.className='actions';const prev=document.createElement('button');prev.type='button';prev.textContent='Anterior';prev.disabled=state.page<=1;prev.onclick=()=>{state.page--;load()};const next=document.createElement('button');next.type='button';next.textContent='Próxima';next.disabled=state.page*state.limit>=Number(data.total);next.onclick=()=>{state.page++;load()};pager.append(prev,next);root.append(pager);
+  };
+  $('affiliateManagementFilter')?.addEventListener('submit',event=>{event.preventDefault();state.page=1;state.q=$('affiliateManagementSearch').value.trim();state.status=$('affiliateManagementStatus').value;load().catch(e=>{root.textContent=e.message})});
+  document.getElementById('admin-tab-gestao')?.addEventListener('click',()=>load().catch(e=>{root.textContent=e.message}));
+  const style=document.createElement('style');style.textContent='.admin-affiliate-table{width:100%;border-collapse:collapse;font-size:12px}.admin-affiliate-table th,.admin-affiliate-table td{padding:8px;border-bottom:1px solid #dbe6ef;text-align:left;vertical-align:top}.admin-affiliate-table button{margin:2px;padding:5px 7px;font-size:11px}';document.head.append(style);
+})();

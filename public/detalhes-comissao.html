@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Detalhes das comissões | Uti Like</title>
+  <link rel="stylesheet" href="uk-portao.css">
+</head>
+<body class="commission-detail-page">
+  <header class="detail-header">
+    <a href="afiliados.html?area=desempenho" aria-label="Voltar para Meu Desempenho">← Voltar ao Meu Desempenho</a>
+    <strong>Uti Like · Afiliados</strong>
+  </header>
+  <main>
+    <section class="hero">
+      <h1 id="detailTitle">Detalhes das comissões</h1>
+      <p id="detailCycle">Consultando o ciclo financeiro vigente...</p>
+    </section>
+    <p id="detailFeedback" class="status" role="status">Consultando suas comissões...</p>
+
+    <section id="directSection" class="card full" hidden>
+      <h2>Detalhes das comissões diretas</h2>
+      <div class="commission-detail-actions" role="tablist" aria-label="Situação das comissões diretas">
+        <button id="directPending" type="button" role="tab" aria-selected="false" data-situation="pendentes">Comissões pendentes</button>
+        <button id="directCompleted" type="button" role="tab" aria-selected="true" data-situation="concluidas">Comissões concluídas</button>
+        <button id="directCancelled" type="button" role="tab" aria-selected="false" data-situation="canceladas">Comissões canceladas</button>
+      </div>
+      <div class="links" style="margin:12px 0">
+        <input id="directSearch" placeholder="Pesquisar por ID do pedido ou produto">
+        <button id="directSearchButton" type="button">Pesquisar</button>
+      </div>
+      <div id="directOrders" class="commission-order-list"></div>
+      <div id="directPagination" class="commission-pagination"></div>
+    </section>
+
+    <section id="networkSection" class="card full" hidden>
+      <h2>Detalhes das comissões da rede</h2>
+      <div class="commission-detail-actions" role="tablist" aria-label="Níveis da rede">
+        <button id="networkChildren" type="button" role="tab" aria-selected="true" data-level="1">Filhos — Nível 1</button>
+        <button id="networkGrandchildren" type="button" role="tab" aria-selected="false" data-level="2">Netos — Nível 2</button>
+      </div>
+      <div class="links" style="margin:12px 0">
+        <input id="networkSearch" placeholder="Pesquisar por nome ou identificador comercial">
+        <button id="networkSearchButton" type="button">Pesquisar</button>
+      </div>
+      <div id="networkTotals" class="commission-subtotals"></div>
+      <div id="networkRows" class="commission-network-list"></div>
+      <div id="networkPagination" class="commission-pagination"></div>
+    </section>
+  </main>
+  <script src="vitrine-uk.js"></script>
+  <script src="detalhes-comissao.js"></script>
+</body>
+</html>

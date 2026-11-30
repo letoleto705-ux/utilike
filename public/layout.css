@@ -1,0 +1,19 @@
+/* GATILHO LAYOUT: componentes institucionais compartilhados. */
+.layout-header{background:linear-gradient(120deg,#061d4e,#0758b9)!important;border-bottom:1px solid #174d91!important;color:#fff;box-shadow:0 5px 18px #061d4a44!important}
+.layout-header .layout-brand,.layout-header .layout-brand:hover,.layout-header .layout-brand:focus-visible{color:#fff}
+.layout-header .layout-brand small{display:block;color:#dcecff;font-size:.68rem;font-weight:600;line-height:1.2}
+.layout-header .layout-nav,.layout-admin-nav{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.layout-header .layout-nav a,.layout-nav-button,.layout-admin-nav a{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:9px 13px;border:1px solid #3b3b3b;border-radius:10px;background:#000;color:#fff;font-size:.82rem;font-weight:800;line-height:1.2;text-decoration:none;white-space:nowrap}
+.layout-header .layout-nav a:hover,.layout-header .layout-nav a:focus-visible,.layout-nav-button:hover,.layout-nav-button:focus-visible,.layout-admin-nav a:hover,.layout-admin-nav a:focus-visible{background:#222;border-color:#fff;color:#fff}
+.layout-admin-page{overflow-x:hidden}
+.layout-admin-page .layout-admin-header{position:relative;flex-wrap:nowrap;padding:12px max(20px,5%)}
+.layout-admin-page .layout-admin-header .layout-brand{display:inline-flex;align-items:center;gap:9px;min-width:0;color:#fff;font-size:1.28rem;font-weight:900;text-decoration:none;white-space:nowrap}
+.layout-admin-page .layout-admin-header .layout-brand .uklogo{flex:0 0 42px;width:42px;height:40px}
+.layout-admin-page .layout-admin-header .layout-nav{flex:0 0 auto}
+.layout-admin-nav{width:min(1280px,calc(100% - 40px));margin:0 auto;padding:14px 0;justify-content:flex-start;overflow-x:auto;scrollbar-width:thin}
+.layout-admin-nav a{flex:0 0 auto}
+.layout-admin-page main{max-width:1280px;padding-top:20px}
+.layout-admin-page main>h1{margin-top:0}
+.layout-header + .campaign-page .campaign-header nav{display:none}
+@media(max-width:720px){.layout-header .ukhead{gap:9px}.layout-header .layout-nav{gap:5px;min-width:0;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start}.layout-header .layout-nav a,.layout-nav-button,.layout-admin-nav a{min-height:40px;padding:8px 9px;font-size:.72rem}.layout-admin-page .layout-admin-header{padding:8px 11px}.layout-admin-page .layout-admin-header .layout-brand{font-size:1rem;gap:6px}.layout-admin-page .layout-admin-header .layout-brand .uklogo{flex-basis:35px;width:35px;height:34px}.layout-admin-nav{width:calc(100% - 22px);padding:10px 0;gap:6px}}
+@media(max-width:380px){.layout-admin-page .layout-admin-header .layout-brand small{display:none}}

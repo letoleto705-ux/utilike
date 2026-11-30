@@ -1,5 +1,15 @@
 # Uti Like — registro técnico do Gatilho AFILIADOS
 
+## Ponto 01 — Meu Desempenho e detalhamento das comissões
+
+**Data:** 2026-12-01
+**Implementado:** consulta autenticada de desempenho, novos detalhes diretos/rede, ciclo 22–21, pesquisa e paginação 25 na área individual.
+**Arquivos:** `affiliate-finance-routes.js`, `public/afiliados.html`, `public/afiliados-uk.js`, `public/detalhes-comissao.html`, `public/detalhes-comissao.js`, `public/uk-portao.css`, `server.js`, `tests/afiliados-desempenho.test.js`.
+**Gerência:** nenhuma alteração em `public/gerencia-afiliados.html`, em seus scripts ou na Central de Pagamentos.
+**Banco:** nenhuma migration, SQL de escrita ou criação de dados fictícios nesta etapa.
+**Validação:** 12 testes focados passaram; sintaxe/check/diff passaram; saúde local em 3001 passou; página sem sessão redirecionou e API sem sessão retornou 401; sonda administrativa autenticada retornou 200.
+**Homologação:** visual e autenticada com afiliado real permanece pendente.
+
 ## GATILHO AFILIADOS — ETAPA 3 — precificação central e Comissão Extra
 
 **Data:** 2026-11-27  
@@ -269,3 +279,22 @@ O cabeçalho da Minha Conta passou a usar o azul institucional somente com a cla
 **Testes:** `node --check` nos scripts modificados e `git diff --check` executados. A validação visual interativa das cinco páginas em desktop/mobile permanece pendente nesta etapa. O erro funcional preexistente `insertBefore` do Carrinho não foi mascarado nem alterado.
 
 **Banco e publicação:** Nenhum SQL, migração, acesso ao Neon/Render, commit, push ou deploy foi realizado. Nenhuma regra de negócio foi modificada.
+## Auditoria incremental do Ponto 01 - 2026-11-30
+
+Foi corrigida a normalizacao do ciclo na consulta de comissoes diretas, o snapshot passou a associar o item do ledger ao item correspondente do pedido e a resposta informa a quantidade total do pedido. A consulta da rede prioriza o ledger por afiliado de origem e preserva fallback legado somente quando necessario. Nao houve migration, escrita financeira ou alteracao na Gerencia de Afiliados.
+
+`npm.cmd run check`, sintaxe, `git diff --check` e 7 testes focados passaram. O servidor local respondeu `/api/saude` com banco conectado em `utilike_local`; pagina protegida sem sessao retornou 302 e APIs financeiras sem sessao retornaram 401. A homologacao visual autenticada continua pendente.
+
+### Registro - Pontos 02 a 05 - 2026-11-30
+
+Implementacao local incremental parcial nos pontos autorizados. Sintaxe, check, contratos e smoke HTTP passaram; nenhuma migration ou escrita estrutural foi executada. Ponto 01 preservado. Pendentes homologacao autenticada e finalizacao do contador/central compartilhada.
+
+
+### Registro - GATILHO LAYOUT PONTO 01 - 2026-12-01
+
+Aplicada padronização visual inicial nas páginas administrativas e de produto, com `public/layout.css` como componente compartilhado. `admin.html` recebeu cabeçalho institucional azul somente com identidade e Abrir vitrine pública, seguido dos seis atalhos solicitados; `campanhas.html` e `notificacoes.html` passaram a reutilizar o logo UK e a navegação escura; `produto.html` recebeu a marcação visual interna azul. Nenhuma regra funcional, autenticação, permissão, banco ou integração foi alterada.
+
+
+### Atualizacao de validacao - GATILHO LAYOUT - 2026-12-01
+
+A versao atual foi iniciada em `http://localhost:3001` porque `localhost:3000` ja estava ocupado por uma instancia anterior, preservada sem encerramento. `npm.cmd run check` e `git diff --check` passaram. A checagem de links locais das cinco paginas prioritarias nao encontrou destinos ausentes. O navegador confirmou azul institucional, navegacao preta/branca e ausencia de overflow horizontal na pagina de produto em 320, 360, 390, 430, 768, 1024 e 1366 px. As paginas administrativas redirecionaram para login sem sessao; homologacao autenticada permanece pendente.

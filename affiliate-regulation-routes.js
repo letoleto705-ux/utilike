@@ -12,6 +12,19 @@ module.exports = function affiliateRegulationRoutes({ pool, auth, soAdmin, jwtSe
   const actor = req => text(req.user?.usuario, 100).toLowerCase();
   const hash = content => crypto.createHash('sha256').update(String(content ?? ''), 'utf8').digest('hex');
   const csrf = (req, version) => crypto.createHmac('sha256', jwtSecret).update(`${actor(req)}:${version}`).digest('hex');
+  const readingToken = (regulation, issuedAt = Date.now()) => {
+    const payload = Buffer.from(JSON.stringify({ id: regulation.id, version: regulation.numero_versao, hash: regulation.conteudo_sha256, issuedAt }), 'utf8').toString('base64url');
+    const signature = crypto.createHmac('sha256', jwtSecret).update(payload).digest('base64url');
+    return `${payload}.${signature}`;
+  };
+  const verifyReadingToken = (token, regulation) => {
+    try {
+      const [payload, signature] = String(token || '').split('.');
+      if (!payload || !signature || !crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(crypto.createHmac('sha256', jwtSecret).update(payload).digest('base64url')))) return false;
+      const value = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+      return value.id === regulation.id && value.version === regulation.numero_versao && value.hash === regulation.conteudo_sha256 && Date.now() - Number(value.issuedAt) <= 30 * 60 * 1000;
+    } catch { return false; }
+  };
   const isActive = status => ['ATIVO', 'APROVADO'].includes(String(status || '').toUpperCase());
 
   async function affiliate(req, client = pool) {
@@ -25,6 +38,19 @@ module.exports = function affiliateRegulationRoutes({ pool, auth, soAdmin, jwtSe
       WHERE status='publicada' AND aceite_obrigatorio=true AND (inicio_vigencia IS NULL OR inicio_vigencia<=now())
       ORDER BY inicio_vigencia DESC NULLS LAST, publicado_em DESC LIMIT 1`)).rows[0] || null;
   }
+
+  router.get('/regulamento/publico', wrap(async (req, res) => {
+    const r = await current(pool);
+    if (!r) return res.status(404).json({ erro: 'Ainda não existe regulamento publicado para o programa de afiliados.', codigo: 'REGULAMENTO_NAO_PUBLICADO' });
+    res.set('Cache-Control', 'no-store').json({ regulamento: { id:r.id, numeroVersao:r.numero_versao, titulo:r.titulo, conteudo:r.conteudo, hash:r.conteudo_sha256, publicadoEm:r.publicado_em, inicioVigencia:r.inicio_vigencia }, declaracao: DECLARATION });
+  }));
+
+  router.post('/regulamento/publico/leitura', wrap(async (req, res) => {
+    const r = await current(pool);
+    if (!r) return res.status(404).json({ erro: 'Ainda não existe regulamento publicado para o programa de afiliados.', codigo: 'REGULAMENTO_NAO_PUBLICADO' });
+    if (text(req.body?.numeroVersao, 80) !== r.numero_versao || text(req.body?.hash, 128) !== r.conteudo_sha256 || req.body?.checkboxSelecionado !== true) return res.status(409).json({ erro: 'A versão ou a confirmação de leitura não corresponde ao regulamento publicado.' });
+    res.status(201).json({ ok:true, numeroVersao:r.numero_versao, hash:r.conteudo_sha256, leituraToken:readingToken(r) });
+  }));
 
   async function acceptance(req, client = pool) {
     const a = await affiliate(req, client), r = await current(client);

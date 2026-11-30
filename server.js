@@ -6,6 +6,7 @@ const { Pool } = require('pg');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { MAX_AFFILIATE_LEVELS, resolveAffiliateChain } = require('./affiliate-chain');
+const { cycleForDate, evaluateGoals, fifthBusinessDay, money } = require('./affiliate-finance');
 let requireAffiliateRegulation = (req, res, next) => next();
 let getAffiliateRegulationAcceptance = async () => ({ aceito: true });
 
@@ -32,17 +33,53 @@ const dataIso = valor => {
   if (!valor) return null;
   return valor instanceof Date ? valor.toISOString().slice(0, 10) : String(valor).slice(0, 10);
 };
+async function validarLeituraRegulamento(body, client = pool) {
+  const token = String(body?.termosLeituraToken || ''), version = String(body?.termosNumeroVersao || ''), bodyHash = String(body?.termosHash || '');
+  const regulation = (await client.query(`SELECT id,numero_versao,conteudo_sha256 FROM public.afiliado_regulamentos WHERE status='publicada' AND aceite_obrigatorio=true AND (inicio_vigencia IS NULL OR inicio_vigencia<=now()) ORDER BY inicio_vigencia DESC NULLS LAST, publicado_em DESC LIMIT 1`)).rows[0];
+  if (!regulation) throw Object.assign(new Error('Não existe regulamento oficial publicado para novas afiliações.'), { status: 409 });
+  const [payload, signature] = token.split('.');
+  let valid = false;
+  try {
+    const expected = crypto.createHmac('sha256', JWT_SECRET).update(payload).digest('base64url');
+    const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    valid = crypto.timingSafeEqual(Buffer.from(signature || ''), Buffer.from(expected)) && decoded.id === regulation.id && decoded.version === regulation.numero_versao && decoded.hash === regulation.conteudo_sha256 && Date.now() - Number(decoded.issuedAt) <= 30 * 60 * 1000;
+  } catch {}
+  if (!valid || version !== regulation.numero_versao || bodyHash !== regulation.conteudo_sha256) throw Object.assign(new Error('Confirmação do regulamento oficial ausente ou expirada. Abra os termos, confirme a leitura e tente novamente.'), { status: 409 });
+  return regulation;
+}
 
 const PRODUTOS_INICIAIS = [];
 
 const bancoHost = new URL(DATABASE_URL).hostname;
 const bancoLocal = ['localhost', '127.0.0.1', '::1'].includes(bancoHost);
+if (LOCAL_SAFE_MODE && !bancoLocal) {
+  console.error('Modo de homologação local recusou uma conexão PostgreSQL remota.');
+  process.exit(1);
+}
 const pool = new Pool({
   connectionString: DATABASE_URL,
   ssl: bancoLocal ? false : { rejectUnauthorized: false },
   max: 5
 });
 const q = (sql, params) => pool.query(sql, params);
+async function notificarCliente(usuario, tipo, titulo, corpo, eventoChave) {
+  const conta = await q('SELECT 1 FROM contas WHERE usuario=$1', [usuario]);
+  if (!conta.rowCount) return;
+  const cliente = await q('INSERT INTO public.vitrine_clientes(usuario) VALUES($1) ON CONFLICT(usuario) DO UPDATE SET usuario=EXCLUDED.usuario RETURNING id', [usuario]);
+  await q(`INSERT INTO public.vitrine_notificacoes(cliente_id,tipo,titulo,corpo,evento_chave) VALUES($1,$2,$3,$4,$5) ON CONFLICT(cliente_id,evento_chave) DO NOTHING`, [cliente.rows[0].id, tipo, titulo, corpo, eventoChave]);
+}
+
+async function sincronizarIdentidadeCadastro(client, dados) {
+  const tabelas = (await client.query("SELECT to_regclass('public.uk_identidades') AS identidades, to_regclass('public.uk_perfis') AS perfis, to_regclass('public.uk_enderecos') AS enderecos")).rows[0] || {};
+  if (!tabelas.identidades || !tabelas.perfis) return;
+  const identidade = (await client.query(`INSERT INTO public.uk_identidades(usuario) VALUES($1)
+    ON CONFLICT(usuario) DO UPDATE SET usuario=EXCLUDED.usuario RETURNING id`, [dados.usuario])).rows[0];
+  await client.query(`INSERT INTO public.uk_perfis(identidade_id,nome,email,telefone) VALUES($1,$2,$3,$4)
+    ON CONFLICT(identidade_id) DO UPDATE SET nome=EXCLUDED.nome,email=EXCLUDED.email,telefone=EXCLUDED.telefone,atualizado_em=now()`, [identidade.id,dados.nome,dados.email,dados.telefone]);
+  const e=dados.endereco||{};
+  if(tabelas.enderecos && e.cep && e.logradouro && e.numero && e.bairro && e.cidade && e.uf) await client.query(`INSERT INTO public.uk_enderecos(identidade_id,destinatario,cep,logradouro,numero,complemento,bairro,cidade,uf) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
+    ON CONFLICT(identidade_id) DO UPDATE SET destinatario=EXCLUDED.destinatario,cep=EXCLUDED.cep,logradouro=EXCLUDED.logradouro,numero=EXCLUDED.numero,complemento=EXCLUDED.complemento,bairro=EXCLUDED.bairro,cidade=EXCLUDED.cidade,uf=EXCLUDED.uf,atualizado_em=now()`, [identidade.id,dados.nome,e.cep,e.logradouro,e.numero,e.complemento||'',e.bairro,e.cidade,e.uf]);
+}
 pool.on('error', err => console.error('ERRO NO NEON:', err));
 
 // ===== UtilitÃ¡rios =====
@@ -306,8 +343,9 @@ async function afiliadosComComissao() {
   lista.forEach(a => {
     a.filhosDiretos = lista.filter(f => ehFilhoDe(f, a)).length;
     const pai = lista.find(p => p !== a && ehFilhoDe(a, p));
-    a.patrocinadorUsuario = pai?.usuario || 'admin';
-    a.patrocinadorNome = pai?.nome || 'Central (Administrador)';
+    const patrocinadorCentral = norm(a.patrocinadorId) === 'admin';
+    a.patrocinadorUsuario = pai?.usuario || (patrocinadorCentral ? null : null);
+    a.patrocinadorNome = pai?.nome || (patrocinadorCentral ? 'Central (Administrador)' : 'Sem patrocinador persistido');
   });
   return lista;
 }
@@ -349,105 +387,65 @@ async function profundidadeDoPatrocinador(patrocinadorId, client = pool) {
 
 // ===== Banco =====
 async function iniciarBanco() {
-  await q(`CREATE TABLE IF NOT EXISTS contas (
-    usuario text PRIMARY KEY, nome text NOT NULL, email text NOT NULL,
-    cpf text NOT NULL DEFAULT '', pix text NOT NULL DEFAULT '',
-    senha_hash text NOT NULL, criado_em timestamptz NOT NULL DEFAULT now())`);
-  await q(`CREATE TABLE IF NOT EXISTS afiliados (
-    id text PRIMARY KEY, usuario text UNIQUE NOT NULL, nome text NOT NULL, email text NOT NULL,
-    cpf text NOT NULL DEFAULT '', pix text NOT NULL DEFAULT '', senha_hash text NOT NULL,
-    patrocinador_id text NOT NULL DEFAULT 'admin',
-    vendas_diretas integer NOT NULL DEFAULT 0,
-    comissao_direta numeric(12,2) NOT NULL DEFAULT 0,
-    criado_em timestamptz NOT NULL DEFAULT now())`);
-  await q("ALTER TABLE contas ADD COLUMN IF NOT EXISTS telefone text NOT NULL DEFAULT ''");
-  await q('ALTER TABLE contas ADD COLUMN IF NOT EXISTS trocar_senha boolean NOT NULL DEFAULT false');
-  await q('ALTER TABLE contas ADD COLUMN IF NOT EXISTS temp_expira timestamptz');
-  await q("ALTER TABLE afiliados ADD COLUMN IF NOT EXISTS telefone text NOT NULL DEFAULT ''");
-  await q("ALTER TABLE afiliados ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'APROVADO'");
-  await q('ALTER TABLE afiliados ADD COLUMN IF NOT EXISTS aprovado_em timestamptz');
-  await q('ALTER TABLE afiliados ADD COLUMN IF NOT EXISTS aprovacao_ate timestamptz');
+  const identidade = (await q(`SELECT current_database() AS banco,
+      current_schema() AS esquema, current_setting('search_path') AS search_path,
+      inet_server_addr()::text AS endereco, inet_server_port() AS porta`)).rows[0];
+  const enderecoServidor = String(identidade.endereco || '').split('/')[0];
+  const enderecosLocais = ['127.0.0.1', '::1', '::ffff:127.0.0.1'];
+  if (LOCAL_SAFE_MODE && (identidade.banco !== 'utilike_local'
+    || !enderecosLocais.includes(enderecoServidor)
+    || Number(identidade.porta) !== 5432)) {
+    throw new Error(`A identidade do PostgreSQL não corresponde ao ambiente local esperado (banco=${identidade.banco}, endereco=${enderecoServidor}, porta=${identidade.porta}).`);
+  }
 
-  await q(`CREATE TABLE IF NOT EXISTS pedidos (
-    id text PRIMARY KEY, afiliado_usuario text, produto_id text NOT NULL,
-    valor numeric(12,2) NOT NULL DEFAULT 0, comissao numeric(12,2) NOT NULL DEFAULT 0,
-    status text NOT NULL DEFAULT 'aguardando',
-    criado_em timestamptz NOT NULL DEFAULT now(), pago_em timestamptz)`);
-  await q('ALTER TABLE pedidos ALTER COLUMN afiliado_usuario DROP NOT NULL');
-  await q("ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS produto_nome text NOT NULL DEFAULT ''");
-  await q("ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS forma text NOT NULL DEFAULT 'pix'");
-  await q("ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS cliente_nome text NOT NULL DEFAULT ''");
-  await q("ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS cliente_email text NOT NULL DEFAULT ''");
-  await q("ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS cliente_cpf text NOT NULL DEFAULT ''");
-  await q('ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS patrocinador_usuario text');
-  await q('ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS comissao_patrocinador numeric(12,2) NOT NULL DEFAULT 0');
-  await q('ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS avo_usuario text');
-  await q('ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS comissao_avo numeric(12,2) NOT NULL DEFAULT 0');
-  await q("ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS pix_comissao_direta text NOT NULL DEFAULT ''");
-  await q("ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS pix_comissao_patrocinador text NOT NULL DEFAULT ''");
-  await q("ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS pix_comissao_avo text NOT NULL DEFAULT ''");
-  await q('ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS comissao_central numeric(12,2) NOT NULL DEFAULT 0');
-  await q("ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS status_comissao_direta text NOT NULL DEFAULT 'PENDENTE'");
-  await q('ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS data_pagamento_comissao_direta timestamptz');
-  await q("ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS status_comissao_patrocinador text NOT NULL DEFAULT 'PENDENTE'");
-  await q('ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS data_pagamento_comissao_patrocinador timestamptz');
-  await q("ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS status_comissao_avo text NOT NULL DEFAULT 'PENDENTE'");
-  await q('ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS data_pagamento_comissao_avo timestamptz');
-  await q('ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS download_token text');
-  await q('ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS payment_id text');
-  await q('ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS payment_idempotency_key text');
-  await q("ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS payment_status text NOT NULL DEFAULT ''");
-  await q('ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS payment_approved_at timestamptz');
-  await q("ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS payment_qr_code text NOT NULL DEFAULT ''");
-  await q("ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS payment_qr_code_base64 text NOT NULL DEFAULT ''");
+  const required = [
+    'public.contas', 'public.afiliados', 'public.pedidos', 'public.config',
+    'public.afiliado_cupons', 'public.notificacoes_afiliados', 'public.vendas_aprovadas',
+    'public.importacao_urls', 'public.robo_copy_produtos', 'public.afiliado_termos_aceites',
+    'public.afiliado_auditoria', 'public.afiliado_comissoes_controle',
+    'public.precificacao_auditoria', 'public.afiliado_comissao_extra_campanhas',
+    'public.afiliado_politicas_financeiras', 'public.afiliado_eventos_entrega',
+    'public.afiliado_comissao_ledger', 'public.afiliado_comissao_transicoes',
+    'public.afiliado_ciclos_financeiros', 'public.afiliado_ciclo_resultados',
+    'public.afiliado_lotes_pagamento', 'public.afiliado_pagamentos_pix',
+    'public.afiliado_pagamento_lancamentos', 'public.afiliado_financeiro_auditoria',
+    'public.afiliado_regulamentos', 'public.afiliado_regulamento_aceites',
+    'public.afiliado_regulamento_auditoria', 'public.afiliado_notificacao_leituras',
+    'public.uk_identidades', 'public.uk_carrinho_itens', 'public.uk_sacolas',
+    'public.uk_sacola_itens', 'checkout_uk.pedidos', 'checkout_uk.pedido_itens',
+    'checkout_uk.carrinhos_guardados', 'checkout_uk.carrinho_itens_guardados',
+    'checkout_uk.uk_sacola_itens', 'checkout_uk.uk_atribuicoes',
+    'checkout_uk.uk_pedido_atribuicoes'
+  ];
+  const missing = (await q(`SELECT nome FROM unnest($1::text[]) AS x(nome)
+    WHERE to_regclass(nome) IS NULL`, [required])).rows.map(row => row.nome);
+  if (missing.length) throw new Error(`Schema local incompleto. Relações ausentes: ${missing.join(', ')}`);
+  console.log(`Ambiente: ${LOCAL_SAFE_MODE ? 'HOMOLOGAÇÃO LOCAL' : 'APLICAÇÃO'} | Banco: ${identidade.banco} | PostgreSQL: ${enderecoServidor}:${identidade.porta}`);
+}
 
-  await q(`CREATE TABLE IF NOT EXISTS config (chave text PRIMARY KEY, valor jsonb NOT NULL)`);
-  await q("DELETE FROM config WHERE chave = 'pixChave'");
-
-  const produtosSalvos = await lerConfig('produtos', PRODUTOS_INICIAIS);
-  await gravarConfig('produtos', produtosSalvos.map(produto => ({
-    ...produto,
-    repasseJurosComprador: produto.repasseJurosComprador !== false,
-    maxParcelasSemJuros: normalizarMaxParcelasSemJuros(produto.maxParcelasSemJuros)
-  })));
-
-  await q(`CREATE TABLE IF NOT EXISTS afiliado_cupons (
-    id serial PRIMARY KEY,
-    afiliado_usuario text NOT NULL UNIQUE REFERENCES afiliados(usuario) ON DELETE CASCADE,
-    codigo_cupom varchar(50) NOT NULL UNIQUE,
-    ativo boolean NOT NULL DEFAULT false,
-    data_validade date,
-    criado_em timestamptz NOT NULL DEFAULT now(),
-    atualizado_em timestamptz NOT NULL DEFAULT now()
-  )`);
-  await q('CREATE UNIQUE INDEX IF NOT EXISTS afiliado_cupons_codigo_lower_uidx ON afiliado_cupons (lower(codigo_cupom))');
-
-  await q(`CREATE TABLE IF NOT EXISTS notificacoes_afiliados (
-    id serial PRIMARY KEY,
-    titulo varchar(255) NOT NULL,
-    mensagem text NOT NULL,
-    data_criacao timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    ativa boolean NOT NULL DEFAULT true
-  )`);
-  await q('ALTER TABLE notificacoes_afiliados ADD COLUMN IF NOT EXISTS destinatario_usuario text');
-
-  await q('ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS valor_original numeric(12,2) NOT NULL DEFAULT 0');
-  await q("ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS cupom_codigo text NOT NULL DEFAULT ''");
-  await q('ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS cupom_desconto numeric(12,2) NOT NULL DEFAULT 0');
-  await q('ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS repasse_juros_comprador boolean NOT NULL DEFAULT true');
-  await q('ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS max_parcelas_sem_juros integer NOT NULL DEFAULT 1');
-
-  await q(`CREATE TABLE IF NOT EXISTS vendas_aprovadas (
-    payment_id text PRIMARY KEY,
-    cpf text NOT NULL DEFAULT '',
-    email text NOT NULL DEFAULT '',
-    produto text NOT NULL DEFAULT 'CMV Food Light',
-    valor numeric(12,2) NOT NULL DEFAULT 0,
-    hwid text,
-    status text NOT NULL DEFAULT 'APROVADO',
-    ativa boolean NOT NULL DEFAULT true
-  )`);
-  await q('CREATE UNIQUE INDEX IF NOT EXISTS vendas_aprovadas_payment_id_uidx ON vendas_aprovadas (payment_id)');
+// Recupera ciclos na inicialização local sem depender de página aberta ou do cronjob protegido.
+async function reconciliarCiclosFinanceiros() {
+  const atual = cycleForDate(new Date());
+  const policy = (await q('SELECT * FROM public.afiliado_politicas_financeiras WHERE inicio_vigencia<=CURRENT_DATE AND (fim_vigencia IS NULL OR fim_vigencia>=CURRENT_DATE) ORDER BY inicio_vigencia DESC LIMIT 1')).rows[0];
+  if (!policy) return;
+  const fim = new Date(`${atual.fim}T00:00:00Z`), proximoMes = new Date(Date.UTC(fim.getUTCFullYear(), fim.getUTCMonth() + 1, 1));
+  const pagamento = fifthBusinessDay(proximoMes.getUTCFullYear(), proximoMes.getUTCMonth() + 1);
+  await q('INSERT INTO public.afiliado_ciclos_financeiros(chave,inicio,fim,pagamento_previsto,politica_versao) VALUES($1,$2,$3,$4,$5) ON CONFLICT(chave) DO NOTHING', [atual.chave, atual.inicio, atual.fim, pagamento, policy.versao]);
+  const pendentes = (await q('SELECT * FROM public.afiliado_ciclos_financeiros WHERE estado=\'ABERTO\' AND fim < $1 ORDER BY inicio', [atual.inicio])).rows;
+  for (const ciclo of pendentes) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const locked = (await client.query('SELECT * FROM public.afiliado_ciclos_financeiros WHERE chave=$1 FOR UPDATE', [ciclo.chave])).rows[0];
+      if (!locked || locked.estado !== 'ABERTO') { await client.query('ROLLBACK'); continue; }
+      const regra = (await client.query('SELECT * FROM public.afiliado_politicas_financeiras WHERE versao=$1', [locked.politica_versao])).rows[0] || policy;
+      const sums = await client.query("SELECT afiliado_usuario,COALESCE(sum(valor) FILTER (WHERE tipo='DIRETA' AND estado IN ('HABILITADA','ACUMULADA')),0) diretas,COALESCE(sum(valor) FILTER (WHERE tipo LIKE 'INDIRETA%' AND estado IN ('HABILITADA','ACUMULADA')),0) indiretas,COALESCE(sum(valor) FILTER (WHERE tipo='EXTRA' AND estado IN ('HABILITADA','ACUMULADA')),0) extra FROM public.afiliado_comissao_ledger WHERE ciclo_chave=$1 GROUP BY afiliado_usuario", [locked.chave]);
+      for (const row of sums.rows) { const goals=evaluateGoals({ directQualified: row.diretas, indirectValid: row.indiretas, metaA: regra.meta_a, metaB: regra.meta_b }); const direta=Number(row.diretas)>=Number(regra.meta_a)?Number(row.diretas):0; const indireta=goals.metaBAtendida?Number(row.indiretas):0; const extra=direta>0?Number(row.extra):0; await client.query('INSERT INTO public.afiliado_ciclo_resultados(ciclo_chave,afiliado_usuario,diretas_qualificadas,indiretas_validas,meta_a_atendida,meta_b_atendida,habilitado,acumulado,bloqueado,regra_versao) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(ciclo_chave,afiliado_usuario) DO UPDATE SET diretas_qualificadas=EXCLUDED.diretas_qualificadas,indiretas_validas=EXCLUDED.indiretas_validas,meta_a_atendida=EXCLUDED.meta_a_atendida,meta_b_atendida=EXCLUDED.meta_b_atendida,habilitado=EXCLUDED.habilitado,acumulado=EXCLUDED.acumulado,bloqueado=EXCLUDED.bloqueado', [locked.chave,row.afiliado_usuario,row.diretas,row.indiretas,goals.metaAtingida,goals.metaBAtendida,money(direta+indireta+extra),money(Number(row.diretas)-direta+Number(row.indiretas)-indireta),goals.metaBAtendida?0:Number(row.indiretas),regra.versao]); }
+      await client.query("UPDATE public.afiliado_ciclos_financeiros SET estado='FECHADO',fechado_por='sistema-local',fechado_em=now() WHERE chave=$1", [locked.chave]);
+      await client.query('COMMIT');
+    } catch (error) { await client.query('ROLLBACK').catch(() => {}); console.error('Falha ao reconciliar ciclo financeiro', ciclo.chave, error.message); }
+    finally { client.release(); }
+  }
 }
 
 // ===== App =====
@@ -502,6 +500,7 @@ function paginaAutenticada(perfis) {
 app.get('/campanhas.html', paginaAutenticada(['admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', 'campanhas.html')));
 app.get('/comissoes.html', paginaAutenticada(['afiliado', 'admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', 'comissoes.html')));
 app.get('/afiliados.html', paginaAutenticada(['afiliado', 'admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', 'afiliados.html')));
+app.get('/detalhes-comissao.html', paginaAutenticada(['afiliado', 'admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', 'detalhes-comissao.html')));
 app.get(['/admin.html', '/admin_operacoes.html', '/cronjob.html', '/gerencia-afiliados.html', '/notificacoes.html'], paginaAutenticada(['admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', path.basename(req.path))));
 app.get('/minhas-notificacoes.html', paginaAutenticada(['cliente', 'afiliado', 'admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', 'minhas-notificacoes.html')));
 app.use('/imagens', express.static(path.join(__dirname, 'public', 'imagens')));
@@ -595,6 +594,8 @@ app.post('/api/registrar', limitarTentativas, wrap(async (req, res) => {
   const telefone = soDigitos(req.body.telefone);
   const termosAceitos = req.body.termosAceitos === true || String(req.body.termosAceitos || '').toLowerCase() === 'true';
   const senha = String(req.body.senha || '');
+  const confirmacaoSenha = String(req.body.confirmacaoSenha || req.body.senhaConfirmacao || '');
+  const endereco = { cep: soDigitos(req.body.cep), logradouro: txt(req.body.logradouro, 150), numero: txt(req.body.numero, 20), complemento: txt(req.body.complemento, 120), bairro: txt(req.body.bairro, 100), cidade: txt(req.body.cidade, 100), uf: txt(req.body.uf, 2).toUpperCase() };
   const perfil = req.body.perfil || 'cliente';
 
   if (!['cliente', 'afiliado'].includes(perfil)) return res.status(400).json({ erro: 'Tipo de cadastro invÃ¡lido.' });
@@ -604,6 +605,9 @@ app.post('/api/registrar', limitarTentativas, wrap(async (req, res) => {
   if (!cpf || !RE_CPF.test(cpf)) return res.status(400).json({ erro: 'Informe um CPF vÃ¡lido.' });
   if (perfil === 'afiliado' && !pix) return res.status(400).json({ erro: 'Informe uma chave Pix.' });
   if (perfil === 'afiliado' && !termosAceitos) return res.status(400).json({ erro: 'Leia e aceite os termos do programa de afiliados.' });
+  if (confirmacaoSenha && confirmacaoSenha !== senha) return res.status(400).json({ erro: 'A confirmação da senha não confere.' });
+  if (perfil === 'cliente' && (!/^\d{8}$/.test(endereco.cep) || !endereco.logradouro || !endereco.numero || !endereco.bairro || !endereco.cidade || !/^[A-Z]{2}$/.test(endereco.uf))) return res.status(400).json({ erro: 'Complete o endereço do cadastro.' });
+  const regulamentoAceito = perfil === 'afiliado' ? await validarLeituraRegulamento(req.body) : null;
   if (senha.length < 6) return res.status(400).json({ erro: 'A senha precisa ter pelo menos 6 caracteres.' });
   if (usuario === ADMIN_USUARIO) return res.status(409).json({ erro: 'Este usuÃ¡rio jÃ¡ existe.' });
 
@@ -629,6 +633,7 @@ app.post('/api/registrar', limitarTentativas, wrap(async (req, res) => {
     const contaInserida = await client.query('INSERT INTO contas (usuario, nome, email, cpf, pix, telefone, senha_hash) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING usuario',
       [usuario, nome, email, cpf, pixConta, telefone, senhaHash]);
     exigirUmaLinhaPersistida(contaInserida, 'contas');
+    await sincronizarIdentidadeCadastro(client, { usuario, nome, email, telefone, endereco });
 
     if (perfil === 'afiliado') {
       let patrocinadorId = 'admin', patrocinadorUsuario = null;
@@ -654,7 +659,9 @@ app.post('/api/registrar', limitarTentativas, wrap(async (req, res) => {
         [id, usuario, nome, email, cpf, pix, telefone, senhaHash, patrocinadorId, patrocinadorUsuario ? 'referencia_validada' : 'central']);
       exigirUmaLinhaPersistida(afiliadoInserido, 'afiliados');
       await client.query(`INSERT INTO afiliado_termos_aceites(afiliado_id,usuario,versao,evidencia) VALUES($1,$2,$3,$4) ON CONFLICT(afiliado_id,versao) DO NOTHING`, [id, usuario, 'afiliados-v1', 'aceite registrado no cadastro']);
+      await client.query(`INSERT INTO public.afiliado_regulamento_aceites(afiliado_id,regulamento_id,numero_versao,conteudo_sha256,mecanismo,ip,user_agent,checkbox_selecionado) VALUES($1,$2,$3,$4,'cadastro_pre_afiliacao',$5,$6,true) ON CONFLICT(afiliado_id,regulamento_id) DO NOTHING`, [id, regulamentoAceito.id, regulamentoAceito.numero_versao, regulamentoAceito.conteudo_sha256, req.ip || null, txt(req.get('user-agent'), 1000)]);
       await client.query('COMMIT');
+      await notificarCliente(usuario, 'aviso', 'Solicitação de afiliação recebida', 'Sua solicitação está em análise pela Central Uti Like.', `afiliacao:${usuario}:em_analise`).catch(() => {});
       const tokenCadastro=gerarToken(usuario,'cliente');atribuirCookieLogin(req,res,tokenCadastro);return res.json({
         token: tokenCadastro,
         user: { ...dadosUsuario({ usuario, nome, email, cpf, pix, telefone }, 'cliente'), afiliacaoStatus: 'em_analise' },
@@ -677,20 +684,18 @@ app.post('/api/registrar', limitarTentativas, wrap(async (req, res) => {
 }));
 
 app.post('/api/login', limitarTentativas, wrap(async (req, res) => {
-  const usuario = normUsuario(req.body.usuario);
+  const identificador = txt(req.body.identificador || req.body.usuario, 190).trim();
+  const usuario = normUsuario(identificador);
   const senha = String(req.body.senha || '');
 
   if (usuario === ADMIN_USUARIO && igual(senha, ADMIN_SENHA)) {
     const tokenAdmin=gerarToken(usuario,'admin');atribuirCookieLogin(req,res,tokenAdmin);return res.json({ token: tokenAdmin, user: { usuario: 'admin', nome: 'Administrador (Central)', perfil: 'admin' } });
   }
 
-  let r = await q('SELECT * FROM afiliados WHERE usuario = $1', [usuario]);
-  let perfil = 'afiliado';
-  if (!r.rows.length) {
-    r = await q('SELECT * FROM contas WHERE usuario = $1', [usuario]);
-    perfil = 'cliente';
-  }
-  const row = r.rows[0];
+  const r = await q(`SELECT a.*, 'afiliado' AS origem FROM afiliados a WHERE a.usuario=$1 OR lower(a.email)=lower($2) OR regexp_replace(COALESCE(a.cpf,''),'\\D','','g')=regexp_replace($2,'\\D','','g') OR regexp_replace(COALESCE(a.telefone,''),'\\D','','g')=regexp_replace($2,'\\D','','g')
+    UNION ALL SELECT c.*, 'cliente' AS origem FROM contas c WHERE c.usuario=$1 OR lower(c.email)=lower($2) OR regexp_replace(COALESCE(c.cpf,''),'\\D','','g')=regexp_replace($2,'\\D','','g') OR regexp_replace(COALESCE(c.telefone,''),'\\D','','g')=regexp_replace($2,'\\D','','g')`, [usuario, identificador]);
+  const row = r.rows.find(x => x.origem === 'afiliado' && ['APROVADO','ATIVO'].includes(String(x.status||'').toUpperCase())) || r.rows.find(x => x.origem === 'cliente') || r.rows[0];
+  const perfil = row?.origem === 'afiliado' ? 'afiliado' : 'cliente';
   if (!row || !(await bcrypt.compare(senha, row.senha_hash))) {
     return res.status(401).json({ erro: 'UsuÃ¡rio ou senha incorretos.' });
   }
@@ -723,6 +728,7 @@ app.post('/api/afiliar', auth, wrap(async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    const regulamentoAceito = await validarLeituraRegulamento(req.body, client);
     const conta = (await client.query('SELECT senha_hash FROM contas WHERE usuario = $1 FOR UPDATE', [usuario])).rows[0];
     if (!conta) {
       await client.query('ROLLBACK');
@@ -771,7 +777,9 @@ app.post('/api/afiliar', auth, wrap(async (req, res) => {
       [id, usuario, nome, email, cpf, pix, telefone, conta.senha_hash, patrocinadorId, patrocinadorUsuario ? 'referencia_validada' : 'central']);
     exigirUmaLinhaPersistida(afiliadoInserido, 'afiliados');
     await client.query(`INSERT INTO afiliado_termos_aceites(afiliado_id,usuario,versao,evidencia) VALUES($1,$2,$3,$4) ON CONFLICT(afiliado_id,versao) DO NOTHING`, [id, usuario, 'afiliados-v1', 'aceite registrado no cadastro']);
+    await client.query(`INSERT INTO public.afiliado_regulamento_aceites(afiliado_id,regulamento_id,numero_versao,conteudo_sha256,mecanismo,ip,user_agent,checkbox_selecionado) VALUES($1,$2,$3,$4,'cadastro_pre_afiliacao',$5,$6,true) ON CONFLICT(afiliado_id,regulamento_id) DO NOTHING`, [id, regulamentoAceito.id, regulamentoAceito.numero_versao, regulamentoAceito.conteudo_sha256, req.ip || null, txt(req.get('user-agent'), 1000)]);
     await client.query('COMMIT');
+    await notificarCliente(usuario, 'aviso', 'Solicitação de afiliação recebida', 'Sua solicitação está em análise pela Central Uti Like.', `afiliacao:${usuario}:em_analise`).catch(() => {});
     res.json({ ok: true, id, patrocinadorId, patrocinadorUsuario, status: 'EM_ANALISE',
       mensagem: 'Sua solicitação de afiliação está em análise pela Central Uti Like.' });
   } catch (error) {
@@ -808,10 +816,9 @@ app.get('/api/rede', auth, wrap(async (req, res) => {
 
   if (req.user.perfil === 'admin') {
     const arvore = arvoreOrdenada(lista).map(a => {
-      const pai = lista.find(p => p !== a && ehFilhoDe(a, p));
       return {
         id: a.id, usuario: a.usuario, nome: a.nome, email: a.email, criadoEm: a.criadoEm, nivel: a.nivel,
-        patrocinadorUsuario: pai ? pai.usuario : 'admin', patrocinadorNome: pai ? pai.nome : 'Central (Administrador)',
+        patrocinadorUsuario: a.patrocinadorUsuario, patrocinadorNome: a.patrocinadorNome,
         vendasDiretas: a.vendasDiretas, comissaoDireta: a.comissaoDireta, comissaoRede: a.comissaoRede,
         comissaoTotal: a.comissaoTotal, comissaoCentral: a.comissaoCentral, filhosDiretos: a.filhosDiretos
       };
@@ -826,7 +833,8 @@ app.get('/api/rede', auth, wrap(async (req, res) => {
       resumo: {
         vendasPagas: t.qtd, faturado: dinheiro(t.faturado), comissaoCentral: dinheiro(t.cen),
         totalADistribuir: dinheiro(Number(t.vend) + Number(t.pat) + Number(t.avo)), totalAfiliados: lista.length,
-        geracoes: arvore.reduce((m, a) => Math.max(m, a.nivel), 0)
+        geracoes: arvore.reduce((m, a) => Math.max(m, a.nivel), 0),
+        redeMinha: false
       }
     });
   }
@@ -956,20 +964,90 @@ app.get('/api/afiliado/notificacoes', auth, wrap(async (req, res) => {
     WHERE a.usuario = $1`, [req.user.usuario])).rows[0];
   if (!afiliado) return res.status(404).json({ erro: 'Afiliado nÃ£o encontrado.' });
   if (!['ATIVO','APROVADO'].includes(String(afiliado.status || '').toUpperCase())) return res.status(403).json({ erro: 'Acesso exclusivo para afiliados ativos.' });
-  const notificacoes = await q('SELECT id, titulo, mensagem, data_criacao FROM notificacoes_afiliados WHERE ativa = true AND (destinatario_usuario IS NULL OR destinatario_usuario = $1) ORDER BY data_criacao DESC', [req.user.usuario]);
+  const notificacoes = await q(`SELECT n.id, n.titulo, n.mensagem, n.data_criacao,
+      (l.notificacao_id IS NOT NULL) AS reconhecida
+    FROM notificacoes_afiliados n
+    LEFT JOIN afiliado_notificacao_leituras l
+      ON l.notificacao_id = n.id AND l.afiliado_id = $2
+    WHERE n.ativa = true AND (n.expira_em IS NULL OR n.expira_em > now())
+      AND (n.destinatario_usuario IS NULL OR n.destinatario_usuario = $1)
+    ORDER BY n.data_criacao DESC`, [req.user.usuario, afiliado.id]);
   const nome = txt(afiliado.nome, 100);
   const primeiroNome = nome.split(/\s+/)[0] || nome;
   const vars = { nome, nome_completo: nome, primeiro_nome: primeiroNome, usuario: afiliado.usuario, id_afiliado: afiliado.id, patrocinador: afiliado.patrocinador_nome || 'Central (Administrador)' };
   res.json(notificacoes.rows.map(n => ({
-    id: n.id, titulo: n.titulo,
+    id: n.id, titulo: n.titulo, reconhecida: n.reconhecida,
     mensagem: n.mensagem.replace(/\{(nome|nome_completo|primeiro_nome|usuario|id_afiliado|patrocinador)\}/gi, (_, key) => vars[key.toLowerCase()] || ''),
     dataCriacao: n.data_criacao
   })));
 }));
 
+app.get('/api/afiliado/notificacoes/status', auth, wrap(async (req, res) => {
+  if (req.user.perfil !== 'afiliado') return res.status(403).json({ erro: 'Acesso exclusivo.' });
+  const result = await q(`SELECT a.id,
+      count(n.id) FILTER (WHERE l.notificacao_id IS NULL)::int AS novas
+    FROM afiliados a
+    LEFT JOIN notificacoes_afiliados n
+      ON n.ativa = true AND (n.expira_em IS NULL OR n.expira_em > now())
+        AND (n.destinatario_usuario IS NULL OR n.destinatario_usuario = a.usuario)
+    LEFT JOIN afiliado_notificacao_leituras l
+      ON l.notificacao_id = n.id AND l.afiliado_id = a.id
+    WHERE a.usuario = $1 AND upper(a.status) IN ('ATIVO','APROVADO')
+    GROUP BY a.id`, [req.user.usuario]);
+  if (!result.rows[0]) return res.status(403).json({ erro: 'Acesso exclusivo para afiliados ativos.' });
+  res.json({ novas: result.rows[0].novas });
+}));
+
+app.post('/api/afiliado/notificacoes/reconhecer', auth, wrap(async (req, res) => {
+  if (req.user.perfil !== 'afiliado') return res.status(403).json({ erro: 'Acesso exclusivo.' });
+  const ids = [...new Set((Array.isArray(req.body?.ids) ? req.body.ids : [])
+    .map(value => Number(value)).filter(Number.isInteger).filter(value => value > 0))].slice(0, 200);
+  if (!ids.length) return res.status(400).json({ erro: 'Informe os comunicados apresentados.' });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const afiliado = (await client.query(`SELECT id FROM afiliados
+      WHERE usuario = $1 AND upper(status) IN ('ATIVO','APROVADO') FOR UPDATE`, [req.user.usuario])).rows[0];
+    if (!afiliado) { await client.query('ROLLBACK'); return res.status(403).json({ erro: 'Acesso exclusivo para afiliados ativos.' }); }
+    const reconhecidos = await client.query(`INSERT INTO afiliado_notificacao_leituras (notificacao_id, afiliado_id)
+      SELECT n.id, $2 FROM notificacoes_afiliados n
+      WHERE n.id = ANY($1::int[]) AND n.ativa = true
+        AND (n.expira_em IS NULL OR n.expira_em > now())
+        AND (n.destinatario_usuario IS NULL OR n.destinatario_usuario = $3)
+      ON CONFLICT (notificacao_id, afiliado_id) DO NOTHING
+      RETURNING notificacao_id, reconhecido_em`, [ids, afiliado.id, req.user.usuario]);
+    const pendentes = await client.query(`SELECT count(*)::int AS novas
+      FROM notificacoes_afiliados n
+      LEFT JOIN afiliado_notificacao_leituras l
+        ON l.notificacao_id = n.id AND l.afiliado_id = $1
+      WHERE n.ativa = true AND (n.expira_em IS NULL OR n.expira_em > now())
+        AND l.notificacao_id IS NULL
+        AND (n.destinatario_usuario IS NULL OR n.destinatario_usuario = $2)`, [afiliado.id, req.user.usuario]);
+    await client.query('COMMIT');
+    res.json({ ok: true, reconhecidos: reconhecidos.rowCount, novas: pendentes.rows[0].novas });
+  } catch (error) {
+    try { await client.query('ROLLBACK'); } catch {}
+    throw error;
+  } finally { client.release(); }
+}));
+
 app.get('/api/admin/notificacoes', auth, soAdmin, wrap(async (req, res) => {
   const result = await q('SELECT id, titulo, mensagem, destinatario_usuario, data_criacao, ativa FROM notificacoes_afiliados ORDER BY data_criacao DESC');
   res.json(result.rows);
+}));
+
+app.get('/api/admin/cadastros', auth, soAdmin, wrap(async (req, res) => {
+  const page=Math.max(1,Number.parseInt(req.query.page,10)||1), limit=25, offset=(page-1)*limit, search=txt(req.query.q,190), filter=norm(req.query.filtro||'todos');
+  const like=`%${search.toLowerCase()}%`, conditions=[`(lower(c.nome) LIKE $1 OR lower(c.usuario) LIKE $1 OR lower(COALESCE(c.email,'')) LIKE $1 OR regexp_replace(COALESCE(c.cpf,''),'\\D','','g') LIKE regexp_replace($2,'\\D','','g') OR regexp_replace(COALESCE(c.telefone,''),'\\D','','g') LIKE regexp_replace($2,'\\D','','g') OR lower(COALESCE(a.id,'')) LIKE $1)`];
+  const params=[like,like];
+  if(filter==='clientes')conditions.push('a.usuario IS NULL');
+  if(filter==='afiliados')conditions.push('a.usuario IS NOT NULL');
+  if(filter==='afiliados-em-analise')conditions.push("upper(COALESCE(a.status,''))='EM_ANALISE'");
+  if(filter==='afiliados-ativos')conditions.push("upper(COALESCE(a.status,'')) IN ('ATIVO','APROVADO')");
+  if(filter==='afiliados-suspensos')conditions.push("upper(COALESCE(a.status,''))='SUSPENSO'");
+  const where=conditions.join(' AND '), base=`FROM contas c LEFT JOIN afiliados a ON a.usuario=c.usuario WHERE ${where}`;
+  const [count,rows]=await Promise.all([q(`SELECT count(*)::int AS total ${base}`,params),q(`SELECT c.usuario AS id,c.nome,c.usuario,c.email,c.telefone,a.id AS afiliado_id,a.status AS afiliado_status FROM contas c LEFT JOIN afiliados a ON a.usuario=c.usuario WHERE ${where} ORDER BY c.nome,c.usuario LIMIT $3 OFFSET $4`,[...params,limit,offset])]);
+  const total=count.rows[0].total;res.json({itens:rows.rows.map(x=>({...x,email:x.email?x.email.slice(0,2)+'***'+x.email.slice(x.email.indexOf('@')):'não informado',telefone:x.telefone?String(x.telefone).slice(0,2)+'***'+String(x.telefone).slice(-2):'não informado'})),pagina:page,limite:limit,total,totalPaginas:Math.ceil(total/limit),de:total?offset+1:0,ate:Math.min(offset+limit,total)});
 }));
 
 app.post('/api/admin/notificacoes', auth, soAdmin, wrap(async (req, res) => {
@@ -1006,11 +1084,13 @@ async function lerCatalogoSincronizado() {
   }).filter(id => Number.isSafeInteger(id) && id > 0))];
   if (!ids.length) return produtos;
   const existentes = await q('SELECT id, dados_extraidos FROM importacao_urls WHERE id = ANY($1::bigint[])', [ids]);
-  const ativos = new Set(existentes.rows.filter(r => r.dados_extraidos?.desativado_vitrine !== true).map(r => String(r.id)));
+  const desativados = new Set(existentes.rows
+    .filter(r => r.dados_extraidos?.desativado_vitrine === true)
+    .map(r => String(r.id)));
   return produtos.filter(p => {
     const match = /^garimpagem-(\d+)$/.exec(String(p?.id ?? ''));
     const id = p?.importacaoUrlId != null ? Number(p.importacaoUrlId) : match ? Number(match[1]) : null;
-    return id == null || !Number.isSafeInteger(id) || ativos.has(String(id));
+    return id == null || !Number.isSafeInteger(id) || !desativados.has(String(id));
   });
 }
 
@@ -1336,6 +1416,7 @@ app.use((err, req, res, next) => {
 const PORT = process.env.PORT || 3000;
 iniciarBanco()
   .then(async () => {
+    await reconciliarCiclosFinanceiros();
     app.listen(PORT, () => console.log(`Uti Like rodando na porta ${PORT}`));
   })
-  .catch(e => { console.error('ERRO NO NEON:', e); process.exit(1); });
+  .catch(e => { console.error('ERRO NO BANCO:', e); process.exit(1); });

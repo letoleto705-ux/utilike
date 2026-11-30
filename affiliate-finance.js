@@ -17,7 +17,7 @@ function canTransition(from, to) { return from === to || Boolean(TRANSITIONS[fro
 function assertTransition(from, to) {
   if (!FINANCE_STATES.includes(to) || !canTransition(from, to)) throw new Error(`Transição financeira inválida: ${from} -> ${to}`);
 }
-function cycleForDate(input, timeZone = 'America/Sao_Paulo') {
+function cycleForDate(input, timeZone = 'America/Recife') {
   const date = input instanceof Date ? input : new Date(input);
   if (!Number.isFinite(date.getTime())) throw new Error('Data inválida.');
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date);
