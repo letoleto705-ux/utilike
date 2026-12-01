@@ -84,10 +84,10 @@ module.exports=function checkoutUk({pool,auth,lerCatalogoPublico,homologacao=fal
  // Mini-vitrine de sugestões com mistura variável das categorias realmente presentes na sacola.
  router.post('/sugestoes',wrap(async(req,res)=>{
   const raw=inputList(req.body);const catalogo=await publicList(),list=catalogo.filter(p=>active(p)&&stock(p));
-  const index=new Map(catalogo.map(p=>[key(p),p]));const bought=new Set(raw.map(x=>x.produtoId));
+  const index=new Map(catalogo.map(p=>[key(p),p]));
   const groups=[...new Set(raw.filter(x=>index.has(x.produtoId)).map(x=>group(index.get(x.produtoId)?.categoria||index.get(x.produtoId)?.category)).filter(Boolean))];
   const selected=groups.length?list.filter(p=>groups.includes(group(p.categoria||p.category))):list;
-  const buckets=new Map();for(const p of selected){if(bought.has(key(p)))continue;const g=group(p.categoria||p.category);if(!buckets.has(g))buckets.set(g,[]);buckets.get(g).push(p)}
+  const buckets=new Map();for(const p of selected){const g=group(p.categoria||p.category);if(!buckets.has(g))buckets.set(g,[]);buckets.get(g).push(p)}
   const seed=/^[a-f0-9]{16,64}$/i.test(req.body?.ordem||'')?req.body.ordem:'fixa';
   const hashed=v=>createHash('sha256').update(seed+'|'+v).digest('hex');
   for(const [g,arr] of buckets)arr.sort((a,b)=>hashed(key(a)).localeCompare(hashed(key(b))));
@@ -145,8 +145,10 @@ module.exports=function checkoutUk({pool,auth,lerCatalogoPublico,homologacao=fal
   res.set('Cache-Control','no-store').json({perfil:p,endereco:end,modoTeste:modoHomologacao&&req.user.perfil==='admin'});
  }));
  router.post('/pedido-teste',wrap(async(req,res)=>{
-  if(process.env.CHECKOUT_UK_TEST_MODE!=='true')return res.status(403).json({erro:'Rascunhos de teste não habilitados no servidor. Nenhuma cobrança foi efetuada.'});
+  if(!modoHomologacao||process.env.CHECKOUT_UK_TEST_MODE!=='true')return res.status(403).json({erro:'Rascunhos de teste não habilitados no ambiente local seguro. Nenhuma cobrança foi efetuada.'});
   const b=req.body||{},uuidId=txt(b.chaveIdempotencia,60),e=b.endereco||{},p=b.contato||{};
+  const pedidoItens=inputList(b);
+  if(pedidoItens.some(item=>item.produtoId==='produto-teste'))return res.status(400).json({erro:'O Produto Teste pertence somente à rota isolada de simulação e não pode ser registrado como pedido.'});
   const endereco={destinatario:txt(e.destinatario,100),cep:txt(e.cep,12).replace(/\D/g,''),logradouro:txt(e.logradouro,150),numero:txt(e.numero,20),complemento:txt(e.complemento,120),bairro:txt(e.bairro,100),cidade:txt(e.cidade,100),uf:txt(e.uf,2).toUpperCase()};
   const contato={nome:txt(p.nome||endereco.destinatario,120),email:txt(p.email,190),telefone:txt(p.telefone,40)};
   if(!uuid(uuidId)||!/^\d{8}$/.test(endereco.cep)||!/^[A-Z]{2}$/.test(endereco.uf)||[endereco.destinatario,endereco.logradouro,endereco.numero,endereco.bairro,endereco.cidade].some(x=>!x||/[<>]/.test(x)))return res.status(400).json({erro:'Confira o endereço de entrega.'});

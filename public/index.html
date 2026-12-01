@@ -443,7 +443,7 @@ function embaralharVitrine(){
  try{sessionStorage.setItem(chave,primeiro.id)}catch{}
 }
 async function loadProducts(){try{const data=await api('/api/produtos');if(!Array.isArray(data))throw Error('A API não retornou uma lista de produtos.');
- const ids=new Set();catalog=[UK.produtoTeste(),...data].map(normalize).filter(p=>{if(!p.id||!p.name||!p.active||!(p.price>0)||ids.has(p.id))return false;ids.add(p.id);return true;});
+  const ids=new Set();catalog=data.map(normalize).filter(p=>{if(!p.id||p.id==='produto-teste'||!p.name||!p.active||!(p.price>0)||ids.has(p.id))return false;ids.add(p.id);return true;});
 embaralharVitrine();renderCategoryChips();syncSidebarCategories();
 $('feedback').classList.add('hidden');render()}catch(e){$('products').replaceChildren();$('counter').textContent='Catálogo indisponível';$('feedback').classList.remove('hidden');$('feedback').textContent=e.message}}
 function validImage(url){try{const u=new URL(url,location.origin);return (u.protocol==='https:'||(u.protocol==='http:'&&u.origin===location.origin))&&!u.username&&!u.password}catch{return false}}

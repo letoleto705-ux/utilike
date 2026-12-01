@@ -11,6 +11,9 @@ yarn-error.log*
 !**/.env.example
 
 # Local data, backups, and operator artifacts
+.backups/
+*.dump
+*.sql.gz
 dados_garimpagem/
 Utilike_Garimpagem_Pausa_Retomada/
 capitura manual/
@@ -23,6 +26,8 @@ server.js.backup-local
 *.old
 
 # Python environments and caches
+.venv/
+**/.venv/
 __pycache__/
 **/__pycache__/
 *.py[cod]

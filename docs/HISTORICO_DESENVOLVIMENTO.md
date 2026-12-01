@@ -452,3 +452,16 @@
 ### Atualizacao de validacao - GATILHO LAYOUT - 2026-12-01
 
 A versao atual foi iniciada em `http://localhost:3001` porque `localhost:3000` ja estava ocupado por uma instancia anterior, preservada sem encerramento. `npm.cmd run check` e `git diff --check` passaram. A checagem de links locais das cinco paginas prioritarias nao encontrou destinos ausentes. O navegador confirmou azul institucional, navegacao preta/branca e ausencia de overflow horizontal na pagina de produto em 320, 360, 390, 430, 768, 1024 e 1366 px. As paginas administrativas redirecionaram para login sem sessao; homologacao autenticada permanece pendente.
+## Registro — migração estrutural Neon e preparação de publicação — 2026-12-02
+
+**Gatilho:** MIGRAÇÃO NEON, GITHUB E RENDER.
+**Solicitação:** Executar a atualização estrutural do Neon e preparar a publicação da versão atual, sem pagamentos reais, produtos fictícios ou exclusão indiscriminada.
+**Diagnóstico:** Neon confirmado como `neondb` PostgreSQL 18.7. Havia 3 afiliados sem coluna `status`, ausência das tabelas `checkout_uk.carrinhos_guardados` e `checkout_uk.carrinho_itens_guardados` e ausência das estruturas financeiras recentes. O servidor exige essas relações no startup.
+**Backup:** Dump customizado criado em `.backups/neon-production-20261202/neondb-pre-migracao-20261202.dump`, 401315 bytes, SHA-256 verificado localmente; catálogo `pg_restore --list` com 238 entradas.
+**Banco:** Pacote consolidado executado no Neon com `ON_ERROR_STOP=1`. Foram criadas as estruturas ausentes e adicionada `public.afiliados.status` como anulável, sem preencher os 3 afiliados. Participações não foram geradas para registros sem classificação. Reexecução concluída sem alterações de dados. Catálogo permaneceu com 1130 produtos, 4 contas, 3 afiliados e 0 pedidos.
+**Checksum:** `database/PRODUCAO_NEON_UPGRADE_20261201.sql` aplicado com SHA-256 canônico `c031851c57701402fcf8688be5c7872b7bab6f2860276ad99820cba24371dc22`.
+**Arquivos modificados:** `.gitignore`, `database/PRODUCAO_NEON_UPGRADE_20261201.sql`, `docs/PLANO_MIGRACAO_NEON_PRODUCAO_20261201.md`, este histórico.
+**Testes:** `npm.cmd run check` passou; sintaxe dos JavaScripts envolvidos passou; `/api/saude` respondeu 200; páginas públicas principais responderam 200; endpoints administrativos sem sessão não foram liberados. O conjunto `tests/checkout-sacola.test.js` ainda apresentou falhas legadas/contratuais e não foi usado como aprovação comercial.
+**Render/GitHub:** Ainda não publicados nesta etapa. Commit e push seletivos pendentes de revisão final do diff e dos testes falhos.
+**Pagamentos:** Nenhum pagamento ou compra foi realizado. Regulamento jurídico 017 e estruturas de simulação permaneceram fora do pacote.
+**Situação:** Neon atualizado; publicação bloqueada até corrigir/aceitar formalmente as falhas dos testes de checkout e revisar o conjunto exato de arquivos do commit.
