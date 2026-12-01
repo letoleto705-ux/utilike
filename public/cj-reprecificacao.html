@@ -79,7 +79,7 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom, 0px))}
 <header>
  <div><div class="kicker">Uti Like · Fornecedores · CJ Dropshipping</div><h1>Reprecificação CJ</h1>
  <p class="sub">Custos atualizados e margem individual dos produtos CJ já publicados na vitrine.</p></div>
- <span class="tag">Fornecedor exclusivo: CJ</span>
+ <div><span class="tag">Fornecedor exclusivo: CJ</span> <a class="tag" href="calculadora.html" target="_blank" rel="noopener">Calculadora de Precificação</a></div>
 </header>
 <section class="card">
  <div class="metrics">
@@ -92,7 +92,7 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom, 0px))}
 <div class="grid">
  <section class="card">
   <h2>Consultar custos atuais da vitrine</h2>
-  <p class="sub">Lê o catálogo publicado no Neon e consulta a variante exata de cada produto na API CJ. Não importa produtos novos e não atualiza a vitrine sem seu ✓.</p>
+  <p class="sub">Lê o catálogo publicado no PostgreSQL local e consulta a variante exata de cada produto na API CJ. A atualização automática só ocorre quando for ativada pelo administrador.</p>
   <div class="manual-batch">
    <label class="count" for="quantidadeConsulta">Quantos produtos consultar agora?
     <input type="number" id="quantidadeConsulta" min="1" max="100000" step="1" value="5" inputmode="numeric" />
@@ -102,18 +102,18 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom, 0px))}
   <p class="manual-hint" id="previsaoConsulta">Lote de teste: 5 produtos · até aproximadamente 50 pontos CJ.</p>
   <div class="row" style="margin-top:12px"><button type="button" class="primary" id="consultar">⌕ Consultar 5 produtos</button><button type="button" class="light" id="atualizar">↻ Atualizar resultados</button></div>
   <div id="progresso" class="status" role="status" aria-live="polite">Clique para carregar produtos publicados.</div>
-  <div class="notice"><strong>Segurança:</strong> produtos sem variante CJ identificada ou sem custo válido ficam para revisão. Nenhum produto é reprecificado automaticamente.</div>
+  <div class="notice"><strong>Segurança:</strong> produtos sem variante CJ identificada, margem individual ou custo válido ficam para revisão. A atualização automática preserva o último preço válido em qualquer falha.</div>
  </section>
  <section class="card">
   <h2>Monitoramento automático</h2>
-  <p class="sub">O servidor consulta custos em intervalos definidos pelo administrador. A publicação permanece manual.</p>
+  <p class="sub">O servidor consulta custos em intervalos definidos pelo administrador e, quando a publicação automática estiver ativa, atualiza somente produtos publicados com margem individual válida.</p>
   <div class="schedule" style="margin-top:13px">
    <label class="check"><input type="checkbox" id="auto"/> Ativar</label>
    <label>Intervalo<select id="intervalo"><option value="1">1 hora</option><option value="2">2 horas</option><option value="3">3 horas</option><option value="4">4 horas</option><option value="5">5 horas</option><option value="6">6 horas</option><option value="24">24 horas</option></select></label>
    <button type="button" class="green" id="salvarAgenda">Salvar</button>
   </div>
   <div class="status" id="agendaStatus">Agendamento a consultar.</div>
-  <p class="muted">A execução depende do serviço Render estar ativo. Há proteção do consumo diário de pontos da CJ.</p>
+  <p class="muted">No ambiente local, a execução depende do servidor localhost:3000 estar ativo. Há proteção do consumo diário de pontos da CJ.</p>
  </section>
 </div>
 <section class="card">
@@ -121,11 +121,11 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom, 0px))}
  <div class="toolbar">
   <label>Localizar produto na lista<input type="search" id="buscar" placeholder="Nome ou identificador CJ" autocomplete="off"/></label>
   <label style="max-width:230px">Exibir<select id="modoListagem"><option value="lote">Último lote consultado</option><option value="catalogo">Catálogo CJ completo</option></select></label>
-  <div class="counters" id="resultCount">Aguardando produtos do Neon.</div>
+  <div class="counters" id="resultCount">Aguardando produtos do PostgreSQL local.</div>
  </div>
  <div class="table-wrap"><table><thead><tr>
  <th>Produto / link CJ</th><th>Estoque / frete</th><th>Custo USD</th><th>Custo BRL</th><th>Custo bruto operacional</th><th>Margem individual (%)</th><th>Lucro comercial antes das comissões</th><th>Comissão direta</th><th>Comissão indireta 1</th><th>Comissão indireta 2</th><th>Comissão Extra</th><th>Lucro real previsto da empresa</th><th>Preço de vitrine</th><th>Preço atual</th><th>Situação</th><th>Republicar?</th>
- </tr></thead><tbody id="linhas"><tr><td colspan="9" class="muted">Carregando produtos CJ do Neon...</td></tr></tbody></table></div>
+ </tr></thead><tbody id="linhas"><tr><td colspan="9" class="muted">Carregando produtos CJ do PostgreSQL local...</td></tr></tbody></table></div>
  <div class="pager"><button class="light small" id="prev">← Anterior</button><span class="counters" id="paginas">Página 1</span><button class="light small" id="next">Próxima →</button></div>
  <div id="resultado" class="status" role="status" aria-live="polite"></div>
 </section>
@@ -141,7 +141,7 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom, 0px))}
  <div class="row" style="justify-content:flex-end"><button class="light" id="cancelarVariante" type="button">Cancelar</button>
  <button class="green" id="confirmarVariante" type="button">Confirmar variante (sem publicar)</button></div>
 </dialog>
-<dialog class="history" id="historicoDialog" aria-labelledby="historicoTitulo"><h2 id="historicoTitulo">Histórico da reprecificação</h2><div class="history-list" id="historicoTexto">Carregando...</div><div class="row spread"><span class="muted">Apenas decisões registradas no Neon.</span><button class="light" type="button" id="historicoFechar">Fechar</button></div></dialog>
+<dialog class="history" id="historicoDialog" aria-labelledby="historicoTitulo"><h2 id="historicoTitulo">Histórico da reprecificação</h2><div class="history-list" id="historicoTexto">Carregando...</div><div class="row spread"><span class="muted">Histórico registrado no PostgreSQL local.</span><button class="light" type="button" id="historicoFechar">Fechar</button></div></dialog>
 <!-- Barra horizontal sempre acessível; a tabela e seus dados permanecem intactos. -->
 <div class="cj-horizontal-dock" id="cjHorizontalDock" role="group" aria-label="Deslocamento horizontal da tabela de reprecificação" hidden>
  <button class="cj-dock-arrow" type="button" id="cjScrollLeft" aria-label="Ver colunas à esquerda">&#x2039;</button>
@@ -150,7 +150,7 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom, 0px))}
  </div>
  <button class="cj-dock-arrow" type="button" id="cjScrollRight" aria-label="Ver colunas à direita">&#x203a;</button>
 </div>
-<footer>Reprecificação CJ · O preço definitivo utiliza o cálculo divisor da Precificação Central (frete embutido, taxas e reservas). Mudanças aprovadas são registradas no Neon com histórico; pedidos antigos não são alterados.</footer>
+<footer>Reprecificação CJ · O preço definitivo utiliza o cálculo divisor da Precificação Central (frete embutido, taxas e reservas). Atualizações válidas são registradas no PostgreSQL local com histórico; pedidos antigos não são alterados.</footer>
 <script>
 (()=>{'use strict';
  const root='/api/admin/cj/reprecificacao';

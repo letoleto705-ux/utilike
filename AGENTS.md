@@ -121,9 +121,19 @@ O historico deve permanecer em ordem cronologica e registrar somente fatos verif
 
 ## REGRA DE CONTINUIDADE
 
+### Registro - GATILHO LAYOUT / barra de pesquisa fixa - 2026-12-01
+
+Foi implementado em `public/vitrine-uk.js` o estado compacto do cabeçalho da vitrine. No topo, o cabeçalho completo permanece; durante a rolagem, somente a pesquisa original com câmera e lupa permanece sticky, sem duplicação, chamadas ao banco ou chamadas CJ. A navegação inferior mobile, referências comerciais, contadores e categorias foram preservados. Validação visual local concluída em 320, 360, 390, 430, 768, 1024, 1366 e 1920 pixels, sem overflow horizontal. Nenhuma migration, alteração de banco, Neon, Render, commit ou deploy foi realizado.
+
 Antes de iniciar um novo servico, consultar este arquivo para compreender o contexto do projeto. Ao concluir uma alteracao autorizada, atualizar o historico com as operacoes efetivamente realizadas. O historico deve ser compreensivel para o administrador e nunca deve conter senhas, tokens, dados pessoais ou connection strings.
 
 Antes de iniciar uma tarefa, consultar este arquivo, `docs/HISTORICO_DESENVOLVIMENTO.md`, `docs/ESTADO_ATUAL_PROJETO.md`, o código do módulo e os testes correspondentes.
+
+### Registro - integração CJ, Precificação, Robô Copy e Reprecificação - 2026-12-02
+
+Foi corrigida a herança indevida de margem padrão na publicação CJ: novos produtos exigem margem individual aprovada e o sincronizador não publica registros sem essa margem. A interface CJ deixou de oferecer margem padrão e passou a encaminhar produtos aprovados à fila existente `public.robo_copy_produtos` por endpoint administrativo idempotente. A reprecificação automática passou a aplicar, quando explicitamente ativada, o novo preço calculado pelo motor `affiliate-pricing.js`, preservando margem, histórico e último preço válido em falhas. Mensagens do painel foram ajustadas para PostgreSQL local/localhost.
+
+Foram executados `node --check`, validação do script inline, `npm.cmd run check`, `git diff --check`, `/api/saude` HTTP 200 e testes financeiros. O teste legado de sincronização CJ precisou explicitar margem individual no fixture; os demais testes financeiros passaram. A homologação autenticada, execução real do Robô Copy/Ollama, amostra CJ, PID 1387692550646796288 e reprecificação contra a API continuam pendentes sem sessão administrativa compartilhada. Nenhum Neon, Render, commit, push ou deploy foi acessado.
 
 Nenhuma funcionalidade deve ser descrita como homologada sem evidência no ambiente pretendido.
 
@@ -493,5 +503,25 @@ Acrescentada vitrine espelhada à interface do comprador em `status_compra.html`
 **Commit realizado:** Nao
 **Push realizado:** Nao
 **Situacao atual:** Ambiente local reativado e migration 021 aplicada localmente.
+
+### Correção urgente - GATILHO LAYOUT / piscagem e sobreposição - 2026-12-01
+
+O ciclo foi identificado na interação entre o estado `uk-compact` de `public/vitrine-uk.js` e o `ResizeObserver` do layout em `public/index.html`: a compactação alterava a altura do cabeçalho, o observador recalculava o layout e a nova medição alimentava novamente a rolagem. O limiar também dependia de `header.offsetHeight`, que mudava durante a transição.
+
+Foram removidos somente o observador acoplado ao cabeçalho e a medição dinâmica do limiar. O estado compacto agora usa limiar fixo, a barra tem fundo branco opaco, isolamento de camada e z-index moderado. A pesquisa, câmera, lupa, navegação inferior, referências comerciais e rolagem independente desktop foram preservadas.
+
+Validados no localhost: rolagem lenta, rápida, alternada, retorno ao topo, redimensionamento, categoria, pesquisa, mobile e desktop em 320, 390, 768, 1366 e 1920 px. Não houve migration, SQL, alteração no PostgreSQL, Neon, Render, commit, push ou deploy.
 **Pendencias:** Homologacao autenticada e verificacao adicional de migrations anteriores ausentes permanecem dependentes de escopo especifico; a atualizacao futura do Neon exige backup e autorizacao separada.
 **Proxima etapa recomendada:** Continuar os gatilhos autorizados exclusivamente no `utilike_local`, mantendo o iniciador oficial e sem usar o `.env` remoto para testes.
+
+### Registro - GATILHO CJ DROPSHIPPING - conclusão da interface administrativa - 2026-12-02
+
+O painel existente `public/cj-dropshipping.html` foi conectado à hierarquia devolvida por `/api/admin/cj/categorias`, com grupos, categorias secundárias, subcategorias, nomes/IDs oficiais e seleção pelo navegador. A pesquisa gerencial recebeu filtros combinados de origem, disponibilidade, custo mínimo/máximo, palavra-chave e paginação; a seleção em lote registra curadoria e chama o enriquecimento existente de detalhes, variantes, imagens, medidas e vídeos autorizados.
+
+Também foi adicionado acompanhamento real de processados, importados/atualizados, aguardando tradução e falhas. A tabela de produtos registrados permite localizar PID, SKU, nome e situação de tradução. Nenhum produto foi reimportado nesta etapa; a homologação autenticada do navegador e a confirmação do PID 1387692550646796288 dependem de sessão administrativa local.
+
+Não houve Neon, Render, commit, push, deploy, compra externa ou alteração do gatilho LAYOUT. A migration 022 e as estruturas locais existentes foram preservadas.
+
+### Registro - GATILHO CJ DROPSHIPPING + VITRINE - enriquecimento local - 2026-12-02
+
+Foi auditado o contrato real de `public.cj_produtos` e criada a migration incremental `database/022_cj_schema_compatibilidade_detalhes.sql`, aplicada somente em `utilike_local` após backup verificável `.backups/cj-vitrine-20261202/utilike_local-before-022.dump` (SHA-256 `8FEC7D9E02E2438211BABCAF098382DA6B54C16BEC725C52A6E9A35AF723E746`). O painel CJ ganhou atualização controlada de detalhes, variantes, imagens, tabela de medidas e vídeos autorizados, sem publicação ou importação em massa. Uma amostra real de busca `dress` retornou 3 produtos; a atualização de um produto retornou 8 variantes e 13 imagens, sem tabela de medidas e sem vídeo autorizado, e não persistiu porque o produto não havia sido importado. Neon, Render, pedidos, pagamentos, compras CJ, commit e push não foram acessados/executados.

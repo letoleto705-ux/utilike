@@ -310,3 +310,7 @@ Implementada a compactacao mobile dos cards comerciais da vitrine principal em `
 ### Registro - REATIVACAO DO AMBIENTE LOCAL - 2026-12-01
 
 O PostgreSQL local foi confirmado em `127.0.0.1:5432/utilike_local` e a aplicacao foi iniciada pelo [INICIAR_UTI_LIKE_LOCAL.bat](./INICIAR_UTI_LIKE_LOCAL.bat) em `http://localhost:3000`. O `.env` remoto nao foi utilizado. Foi criado backup custom local antes da escrita e aplicada somente a migration 021 do Status da Compra, com registro de checksum em `public.uti_like_migrations`. Health HTTP, protecao sem sessao, `npm.cmd run check`, 8 testes focados, `git diff --check` e verificacao mobile passaram. Neon, Render, push e deploy permaneceram intocados.
+
+### GATILHO CJ DROPSHIPPING + VITRINE - enriquecimento local - 2026-12-02
+
+O schema local de `cj_produtos` foi compatibilizado com o tradutor/publicador por migration 022, sem alterar a migration 021. O painel `public/cj-dropshipping.html` agora oferece atualização manual e controlada de detalhes/variantes CJ; o backend consulta os endpoints oficiais de detalhe, variantes, medidas e vídeos, filtra vídeos por autorização retornada e bloqueia operações externas de escrita no modo seguro. A amostra controlada confirmou 8 variantes e 13 imagens para um produto real. Nenhum registro de catálogo foi criado, nenhuma publicação foi feita e Neon/Render permaneceram intocados.

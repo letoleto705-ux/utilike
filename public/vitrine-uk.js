@@ -58,13 +58,48 @@
   async comprarAgora(id,v='',q=1){await this.adicionarSacola(id,v,q);location.href=this.contextHref('checkout.html?origem=sacola')},
   bottom(current){if(document.querySelector('.uk-bottom'))return;const nav=this.el('nav','uk-bottom');nav.setAttribute('aria-label','Navegação inferior');for(const [file,ico,label] of [['index.html','⌂','Início'],['sacola.html','▣','Sacola'],['carrinho.html','🛒','Carrinho'],['minhas-notificacoes.html','♧','Avisos'],['minha-conta.html','♙','Minha Conta']]){const a=this.el('a');a.href=this.contextHref(file);if(file===current)a.style.color='#0758b9';a.append(this.el('span','',ico),this.el('small','',label));nav.append(a)}document.body.append(nav);this.refreshCartCount();this.refreshSacolaCount()}
  };
+ function installVitrineScrollHeader(){
+  const header=document.querySelector('header.top');
+  if(!header||!header.dataset||header.dataset.scrollHeaderReady==='1')return;
+  header.dataset.scrollHeaderReady='1';
+  const style=document.createElement('style');
+  style.textContent=`
+   header.top.uk-scroll-header{position:sticky!important;top:0;z-index:40;background:#fff!important;opacity:1;isolation:isolate;transition:box-shadow .18s ease}
+   header.top.uk-scroll-header.uk-compact{box-shadow:0 5px 18px rgba(7,39,93,.14)}
+   header.top.uk-scroll-header.uk-compact .toprow{background:#fff!important}
+   header.top.uk-scroll-header.uk-compact .brand,
+   header.top.uk-scroll-header.uk-compact .headlinks,
+   header.top.uk-scroll-header.uk-compact .nav{display:none!important}
+   header.top.uk-scroll-header.uk-compact .toprow{min-height:58px;padding-top:7px;padding-bottom:7px;flex-wrap:nowrap}
+   header.top.uk-scroll-header.uk-compact .search{order:0;flex:1 1 auto;min-width:0;margin-top:0}
+   @media(max-width:640px){
+    header.top.uk-scroll-header{position:sticky!important}
+    header.top.uk-scroll-header.uk-compact .toprow{gap:6px;min-height:53px}
+    header.top.uk-scroll-header.uk-compact .search{height:42px}
+    header.top.uk-scroll-header.uk-compact .search input{font-size:12px;padding-left:9px}
+    header.top.uk-scroll-header.uk-compact .search button{width:36px;height:34px;flex-basis:36px}
+   }
+  `;
+  document.head.append(style);
+  header.classList.add('uk-scroll-header');
+  let compact=false,queued=false;
+  const compactThreshold=72;
+  const update=()=>{
+   queued=false;
+   const next=window.scrollY>compactThreshold;
+   if(next===compact)return;
+   compact=next;header.classList.toggle('uk-compact',compact);
+  };
+  window.addEventListener('scroll',()=>{if(!queued){queued=true;requestAnimationFrame(update)}},{passive:true});
+  update();
+ }
  root.UK=UK;
   const started=(async()=>{
    try{const canonical=UK.normalizeContextUrl(location.href);if(canonical!==location.href)history.replaceState(history.state,'',canonical)}catch{}
    try{const s=await UK.api('/api/uk/sessao');currentUser=s.user||null;UK.ensureAuthenticatedAffiliateUrl()}catch{currentUser=null}
   try{await UK.captureTracking()}catch{}
     try{clearObsoleteTestStorage();await UK._legacy();const d=await UK.api('/api/uk/sacola');cached=norm(d.itens);loaded=true;emit()}catch(e){console.warn('Sacola central indisponível:',e.message)}
-   root.dispatchEvent(new Event('uk:sessao-pronta'));setTimeout(()=>UK.completeMirror().catch(()=>{}),0);return UK.auth();
+   root.dispatchEvent(new Event('uk:sessao-pronta'));installVitrineScrollHeader();setTimeout(()=>UK.completeMirror().catch(()=>{}),0);return UK.auth();
  })();
  if(root.addEventListener)root.addEventListener('focus',()=>{if(loaded)UK.sincronizarSacola().catch(()=>{})});
 })(window);

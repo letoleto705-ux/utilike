@@ -126,7 +126,7 @@ function createCJRepricing(pool,{call, safeMode = false}){
      itens:filtered.slice((page-1)*tamanho,page*tamanho).map(({produto,pid,meta})=>{
       const s=byId.get(String(produto.id)),d=meta.dados||{};
       const custo=s?.custo_brl==null?null:Number(s.custo_brl),margem=s?.margem_percentual==null?null:Number(s.margem_percentual);
-      let financeiro=null;try{if(custo>0&&margem!=null)financeiro=calculateProduct({custoFornecedor:custo,margem},financeCfg,{extraAplicavel:Boolean(extraCampaign),beneficiarioDiretoElegivel:true})}catch{}
+      let financeiro=null;try{if(custo>0&&margem!=null)financeiro=calculateProduct({...financeCfg,custoFornecedor:custo,margem},financeCfg,{extraAplicavel:Boolean(extraCampaign),beneficiarioDiretoElegivel:true})}catch{}
       return {id:String(produto.id),pid,vid:String(produto.cjVariantId||d.varianteSelecionada||s?.cj_vid||''),
        nome:String(produto.nome||'Produto CJ'),imagem:String(produto.imagem||''),
        urlCJ:safeUrl(s?.link_cj)||safeUrl(d.productUrl||d.productLink||d.url||produto.urlFornecedor),
@@ -188,6 +188,31 @@ function createCJRepricing(pool,{call, safeMode = false}){
      [String(p.id),pid,out.vid||null,out.usd,cambio,out.usd==null?null:cent(out.usd*cambio),
       precoAtual,margin,suggested,out.status,out.qtd,out.info,out.url,out.erro]);
  }
+ async function aplicarAtualizacaoAutomatica(db,item,out,cfg,cambio){
+   if(out.status!=='ok'||out.usd===null)return {aplicado:false,motivo:'custo não confirmado'};
+   const margemRow=await db.query('SELECT margem_percentual FROM public.cj_reprecificacao WHERE produto_id=$1',[String(item.produto.id)]);
+   const margem=margemRow.rows[0]?.margem_percentual;
+   if(margem===null||margem===undefined)return {aplicado:false,motivo:'margem individual não definida'};
+   const precoNovo=calc(cent(out.usd*cambio),{...cfg,margem:validarMargem(Number(margem),cfg)});
+   await db.query('BEGIN');
+   try{
+     const locked=await db.query("SELECT valor FROM public.config WHERE chave='produtos' FOR UPDATE");
+     const catalogo=locked.rows[0]?.valor;if(!Array.isArray(catalogo))throw Error('Catálogo da vitrine inválido.');
+     const index=catalogo.findIndex(p=>String(p.id)===String(item.produto.id));
+     if(index<0)throw Error('Produto publicado não encontrado no catálogo.');
+     const anterior=Number(catalogo[index].precoPor)||null;
+     const atualizado={...catalogo[index],precoPor:precoNovo,custoFornecedor:cent(out.usd*cambio),precoOriginalUSD:Number(out.usd),cambioAplicado:Number(cambio),margemMarkup:Number(margem),precificacaoAtualizadaEm:new Date().toISOString()};
+     catalogo[index]=atualizado;
+     await db.query("UPDATE public.config SET valor=$1::jsonb WHERE chave='produtos'",[JSON.stringify(catalogo)]);
+     await db.query("UPDATE public.cj_produtos SET preco_usd=$2,cambio_usd_brl=$3,preco_brl=$4,atualizado_em=NOW() WHERE id_externo=$1 AND status='publicado'",[item.pid,out.usd,cambio,precoNovo]);
+     await db.query(`INSERT INTO public.cj_reprecificacao_historico
+       (produto_id,cj_pid,preco_anterior,preco_novo,custo_usd,custo_brl,margem_percentual,acao)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[String(item.produto.id),item.pid,anterior,precoNovo,out.usd,cent(out.usd*cambio),margem,anterior===precoNovo?'sem_alteracao':'atualizacao_automatica']);
+     await db.query("UPDATE public.cj_reprecificacao SET consulta_status='aplicado',preco_atual_consulta=$2,sugerido=$2,erro=NULL,atualizado_em=NOW() WHERE produto_id=$1",[String(item.produto.id),precoNovo]);
+     await db.query('COMMIT');
+     return {aplicado:true,anterior,novo:precoNovo};
+   }catch(e){await db.query('ROLLBACK').catch(()=>{});throw e}
+ }
  async function consultarVarianteExata(pid,vid){
    const result=await call('/product/variant/queryByVid?'+new URLSearchParams({vid,features:'enable_inventory'}),{withMeta:true});
    const v=result.data;
@@ -240,6 +265,11 @@ function createCJRepricing(pool,{call, safeMode = false}){
        try{
          const out=await askCJ(item);
          await updateSnapshot(item,out,Number(item.produto.precoPor)||null,cfg,fx.taxa);
+         if(origin==='automatica'){
+           const aplicado=await aplicarAtualizacaoAutomatica(db,item,out,cfg,fx.taxa);
+           if(aplicado.aplicado)progress.publicados=(progress.publicados||0)+1;
+           else if(aplicado.motivo)progress.revisar++;
+         }
          if(out.status==='ok')progress.atualizados++;else progress.revisar++;
          if(out.pointsInfo&&Number.isFinite(Number(out.pointsInfo.remaining))&&Number(out.pointsInfo.remaining)<MIN_RESTANTES_CJ){
            progress.mensagem='Pausado: saldo de pontos CJ baixo. Preserve pontos para a operação da loja.';
@@ -418,7 +448,7 @@ function createCJRepricing(pool,{call, safeMode = false}){
    const x=await pool.query('SELECT * FROM public.cj_reprecificacao_historico WHERE produto_id=$1 ORDER BY registrado_em DESC LIMIT 30',[req.params.id]);res.json({itens:x.rows});
  }catch(e){res.status(500).json({erro:errMsg(e)})}});
  // Verificação automática do agendamento a cada minuto, mesmo sem painel aberto.
- const timer=safeMode ? null : setInterval(async()=>{
+ const timer=setInterval(async()=>{
    if(running)return;
    try{await ensure();const a=await configGet(KEY_AGENDA,AGENDA_DEFAULT);
      if(!a.ativo||!a.proximaExecucao||Date.parse(a.proximaExecucao)>Date.now())return;

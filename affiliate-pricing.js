@@ -30,13 +30,15 @@ function calculateOperational({ custoFornecedor, frete = 0, despesaFixa = 0, res
   const pct = ['frete', 'despesaFixa', 'reserva', 'protecao', 'taxaPagamento', 'tributos', 'margem']
     .map(key => [key, finite({ frete, despesaFixa, reserva, protecao, taxaPagamento, tributos, margem }[key])]);
   if (pct.some(([, value]) => value < 0)) throw new Error('Custos e percentuais não podem ser negativos.');
-  if (taxaPagamento + tributos >= 100) throw new Error('Taxas incidentes sobre a venda precisam somar menos de 100%.');
+  const fatorMargem = 1 + finite(margem) / 100;
+  const taxaVenda = (finite(taxaPagamento) + finite(tributos)) / 100;
+  const denominador = 1 - taxaVenda * fatorMargem;
+  if (!(denominador > 0)) throw new Error('Configuração inválida: taxas sobre a venda e margem não permitem um preço finito.');
   const baseSemVenda = supplier + finite(frete) + finite(despesaFixa) + finite(outrosCustos);
   const reservas = baseSemVenda * (finite(reserva) + finite(protecao)) / 100;
   const custoAntesVenda = baseSemVenda + reservas;
-  const precoSemVenda = custoAntesVenda * (1 + finite(margem) / 100);
-  const precoVitrine = roundMoney(precoSemVenda / (1 - (finite(taxaPagamento) + finite(tributos)) / 100));
-  const encargosVenda = roundMoney(precoVitrine * (finite(taxaPagamento) + finite(tributos)) / 100);
+  const precoVitrine = roundMoney(custoAntesVenda * fatorMargem / denominador);
+  const encargosVenda = roundMoney(precoVitrine * taxaVenda);
   const custoBrutoOperacional = roundMoney(custoAntesVenda + encargosVenda);
   const lucroComercial = roundMoney(precoVitrine - custoBrutoOperacional);
   return { custoBrutoOperacional, lucroComercialAntesComissoes: lucroComercial, precoVitrine,

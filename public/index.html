@@ -173,7 +173,7 @@ a,button{touch-action:manipulation}button:focus-visible,a:focus-visible,input:fo
 .campaign-strip .campaign-more{color:#ffae61;font-weight:800}
 .campaign-strip a:hover .campaign-more{text-decoration:underline}
 @media(max-width:640px){.campaign-strip a{gap:7px;padding:7px 10px;font-size:9px}.campaign-strip strong{font-size:9px}.campaign-strip .campaign-more{display:none}}
-@media(max-width:640px){.top{position:relative;top:auto}.toprow{padding-top:8px;padding-bottom:7px}.nav{padding-bottom:7px}.campaign-shortcuts{scroll-margin-top:8px}}
+@media(max-width:640px){.top{position:sticky;top:0;z-index:100;background:#fff}.toprow{padding-top:8px;padding-bottom:7px}.nav{padding-bottom:7px}.campaign-shortcuts{scroll-margin-top:8px}}
 
 /* ============================================================
    VITRINE | 23-11-2026 | Carrossel confiável e catálogo mobile
@@ -601,7 +601,6 @@ $('logoutBtn').onclick=async()=>{await UK.api('/api/uk/sair',{method:'POST'}).ca
   layout.style.setProperty('--layout-height',Math.max(340,Math.floor(window.innerHeight-top-10))+'px');
  };
  window.addEventListener('resize',resize,{passive:true});
- if('ResizeObserver' in window){new ResizeObserver(resize).observe(document.querySelector('.top'))}
  resize();
 })();
 
@@ -611,7 +610,8 @@ $('logoutBtn').onclick=async()=>{await UK.api('/api/uk/sair',{method:'POST'}).ca
  const dots=Array.from(document.querySelectorAll('.carousel-dot'));
  const root=$('heroCarousel');
  const toggle=$('carouselPlayToggle');
- let active=0,timer=null,auto=true,touchX=null;
+ if(!root||!slides.length||!toggle)return;
+ let active=0,timer=null,auto=true,touchStart=null,suppressClick=false;
  const duration=5600;
  const reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
  if(reduce){auto=false;toggle.setAttribute('aria-pressed','true');toggle.textContent='Reproduzir';}
@@ -623,12 +623,18 @@ $('logoutBtn').onclick=async()=>{await UK.api('/api/uk/sair',{method:'POST'}).ca
  $('carouselNext').addEventListener('click',()=>go(active+1));
  dots.forEach((d,i)=>d.addEventListener('click',()=>go(i)));
  toggle.addEventListener('click',()=>{auto=!auto;toggle.textContent=auto?'Pausar':'Reproduzir';toggle.setAttribute('aria-pressed',String(!auto));start()});
- root.addEventListener('mouseenter',stop);
- root.addEventListener('mouseleave',start);
  root.addEventListener('focusin',stop);
  root.addEventListener('focusout',e=>{if(!root.contains(e.relatedTarget))start()});
- root.addEventListener('touchstart',e=>{touchX=e.changedTouches[0].screenX},{passive:true});
- root.addEventListener('touchend',e=>{if(touchX===null)return;const delta=e.changedTouches[0].screenX-touchX;touchX=null;if(Math.abs(delta)>42)go(active+(delta<0?1:-1))},{passive:true});
+ root.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')return;stop();touchStart={x:e.clientX,y:e.clientY};suppressClick=false},{passive:true});
+ root.addEventListener('pointerup',e=>{if(!touchStart||e.pointerType==='mouse')return;const dx=e.clientX-touchStart.x,dy=e.clientY-touchStart.y;touchStart=null;if(Math.abs(dx)>42&&Math.abs(dx)>Math.abs(dy)){suppressClick=true;go(active+(dx<0?1:-1))}else start()},{passive:true});
+ root.addEventListener('pointercancel',()=>{touchStart=null;start()},{passive:true});
+ root.addEventListener('click',e=>{if(suppressClick){suppressClick=false;e.preventDefault();e.stopPropagation();return}if(e.target.closest('button,a'))return;const slide=e.target.closest('.hero-slide');if(!slide)return;const action=slide.querySelector('[data-hero-action]');if(action)action.click()});
+ root.addEventListener('pointerenter',()=>stop());
+ root.addEventListener('pointerleave',()=>start());
+ const overlays=[$('photoDialog'),$('authOverlay'),$('mobileAccountOverlay')].filter(Boolean);
+ const modalIsOpen=()=>overlays.some(node=>!node.classList.contains('hidden'));
+ const syncModalPause=()=>{if(modalIsOpen())stop();else start()};
+ overlays.forEach(node=>new MutationObserver(syncModalPause).observe(node,{attributes:true,attributeFilter:['class']}));
  document.addEventListener('visibilitychange',()=>{document.hidden?stop():start()});
  root.addEventListener('keydown',e=>{if(e.key==='ArrowRight'){e.preventDefault();go(active+1)}else if(e.key==='ArrowLeft'){e.preventDefault();go(active-1)}});
  activate(0);start();
@@ -641,6 +647,12 @@ $('photoClose').addEventListener('click',closePhotoDialog);
 $('photoCancel').addEventListener('click',closePhotoDialog);
 $('photoDialog').addEventListener('click',e=>{if(e.target===$('photoDialog'))closePhotoDialog()});
 let selectedVisualFile=null;
+let photoReturnFocus=null;
+$('photoSearchBtn').addEventListener('click',()=>{photoReturnFocus=document.activeElement},{capture:true});
+document.addEventListener('click',e=>{const trigger=e.target.closest?.('[data-hero-action="camera"]');if(trigger)photoReturnFocus=trigger},{capture:true});
+$('photoClose').addEventListener('click',()=>{const target=photoReturnFocus;photoReturnFocus=null;if(target?.isConnected)target.focus()});
+$('photoCancel').addEventListener('click',()=>{const target=photoReturnFocus;photoReturnFocus=null;if(target?.isConnected)target.focus()});
+new MutationObserver(()=>{if($('photoDialog').classList.contains('hidden')&&photoReturnFocus){const target=photoReturnFocus;photoReturnFocus=null;if(target.isConnected)target.focus()}}).observe($('photoDialog'),{attributes:true,attributeFilter:['class']});
 $('photoSelect').addEventListener('click',()=>$('photoFile').click());
 $('photoCapture').addEventListener('click',()=>$('photoCamera').click());
 function setVisualPhoto(f){

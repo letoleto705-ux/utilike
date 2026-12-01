@@ -35,10 +35,12 @@ function ensureCuradoria(pool) {
   return promise;
 }
 function validarMargem(margem, cfg){
- const n=Number(margem), extra=['reserva','taxaPagamento','tributos','reservaAfiliados','protecao']
-   .reduce((s,k)=>s+Number(cfg[k]||0),0);
- if(margem===null||margem===undefined||margem===''||!Number.isFinite(n)||n<0||n>=100||n+extra>=100)
-   throw Error('Margem inválida: margem individual + taxas e reservas precisam somar menos de 100%.');
- return Math.round(n*100)/100;
+ const n=Number(margem);
+ if(margem===null||margem===undefined||margem===''||!Number.isFinite(n)||n<0||n>=100)
+   throw Error('Margem individual inválida.');
+ const arredondada=Math.round(n*100)/100;
+ if(arredondada>=100 || 1-(Number(cfg.taxaPagamento||0)+Number(cfg.tributos||0))/100*(1+arredondada/100)<=0)
+   throw Error('Configuração inválida: taxas sobre a venda e margem não permitem um preço finito.');
+ return arredondada;
 }
 module.exports={ensureCuradoria,validarMargem};

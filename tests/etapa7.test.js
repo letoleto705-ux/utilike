@@ -4,14 +4,15 @@ const assert=require('node:assert/strict');
 const {filtrarCatalogoPublicoCJ,sincronizarAprovadosCJ}=require('../cj-publicacao-segura');
 function row(id, overrides={}) {
  return {id_externo:id,nome:'English Source',nome_ptbr:'Nome brasileiro',descricao_ptbr:'Descrição em português',
-  status_traducao:'aprovado',traduzido_em:new Date(),status:'publicado',preco_usd:10,preco_brl:99.9,
+  status_traducao:'aprovado',traduzido_em:new Date(),status:'publicado',preco_usd:10,preco_brl:99.9,margem_percentual:25,
   cambio_usd_brl:5,imagem:'https://example.com/img.jpg',sku:'SKU',categoria:'Casa',dados:{},...overrides};
 }
 const cj=(id)=>({id:'cj-'+id,cjProductId:id,fornecedor:'CJ Dropshipping',nome:'English Source',descricao:'Original English',imagem:'https://example.com/img.jpg',precoPor:99.9});
 
 test('public API: somente aprovados PT-BR; produtos não CJ preservados', async()=>{
  const registros=[row('a'),row('b',{status_traducao:null}),row('c',{status:'desativado'}),row('d',{nome_ptbr:''}),row('e',{preco_brl:null})];
- const pool={query:async()=>({rows:registros})};
+ const setup={query:async(sql)=>sql.includes('SELECT valor FROM public.config')?{rows:[{valor:{concluida:true}}]}:{rows:[]},release:()=>{}};
+ const pool={query:async(sql)=>sql.includes('information_schema.columns')?{rows:[{column_name:'status_traducao'},{column_name:'traduzido_em'},{column_name:'descricao_ptbr'}]}:{rows:registros},connect:async()=>setup};
  const outro={id:'aliexpress-10',nome:'Produto nacional',fornecedor:'AliExpress'};
  const result=await filtrarCatalogoPublicoCJ(pool,[cj('a'),cj('b'),cj('c'),cj('d'),cj('e'),outro]);
  assert.deepEqual(result.map(x=>x.id),['cj-a','aliexpress-10']);
@@ -32,7 +33,7 @@ test('sincronizador publica apenas aprovados e limpa anúncios CJ antigos sem al
  const db={query:async(sql,args=[])=>{
     logs.push([sql,args]);
     if(sql.includes('FOR UPDATE'))return {rows:[{valor:original}]};
-    if(sql.includes('FROM public.cj_produtos WHERE status <>'))return {rows:[row('a',{status:'revisao'}),row('b',{status:'revisao'}),row('bad',{status_traducao:null})]};
+    if(sql.includes('FROM public.cj_produtos') && sql.includes('status_traducao') && sql.includes('status <>'))return {rows:[row('a',{status:'revisao'}),row('b',{status:'revisao'}),row('bad',{status_traducao:null})]};
     if(sql.includes("WHERE chave='cronjob_automacao_v1'"))return {rows:[{valor:{margem:25,frete:12,reserva:5}}]};
     return {rows:[],rowCount:1};
  },release:()=>{}};

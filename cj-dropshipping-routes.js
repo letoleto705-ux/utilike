@@ -15,6 +15,11 @@ const BASE='https://developers.cjdropshipping.com/api2.0/v1';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const httpsUrl=x=>{try{const u=new URL(String(x));return u.protocol==='https:'?u.href:null}catch{return null}};
 const roundUp=n=>Math.ceil((n-1e-9)*100)/100;
+async function databaseIdentity(db){
+ const x=await db.query('SELECT current_database() AS banco');
+ const banco=String(x.rows[0]?.banco||'desconhecido');
+ return {banco,rotulo:banco==='utilike_local'?'PostgreSQL local':'PostgreSQL '+banco};
+}
 function createCJ(pool, { safeMode = false } = {}){
  const r=Router(); let token=null, expiry=0, busy=false, last={executando:false,mensagem:'Aguardando importação'};
   let syncBusy=false, lastSync={mensagem:'Aguardando sincronização PT-BR'};
@@ -110,29 +115,57 @@ function createCJ(pool, { safeMode = false } = {}){
    const id=String(p.id||p.pid||'').trim();
    const nome=String(p.nameEn||p.productNameEn||'').trim().slice(0,250);
    const imagem=httpsUrl(p.bigImage||p.productImage);
-   return {id,nome,imagem,custoUsd:priceUSD(p.sellPrice),sku:String(p.sku||p.productSku||'').slice(0,150),categoria:String(p.oneCategoryName||p.categoryName||'Tecnologia').slice(0,120),raw:p};
+   const estoqueRaw=[p.stock,p.inventory,p.inventoryNum,p.stockNum,p.availableStock].find(v=>Number.isFinite(Number(v)));
+   const estoque=estoqueRaw===undefined?null:Number(estoqueRaw);
+   return {id,nome,imagem,custoUsd:priceUSD(p.sellPrice),sku:String(p.sku||p.productSku||'').slice(0,150),categoria:String(p.oneCategoryName||p.categoryName||'Tecnologia').slice(0,120),estoque,disponibilidade:estoque===null?'nao_informada':estoque>0?'disponivel':'esgotado',raw:p};
  }
  async function categories(force=false){
   if(!force&&categoryCache&&Date.now()-categoryAt<86400000)return categoryCache;
-  const raw=await call('/product/getCategory');const all=[];
+  const raw=await call('/product/getCategory');const all=[];const hierarquia=[];
   for(const a of Array.isArray(raw)?raw:[]){
+   const grupo={id:String(a.categoryFirstId||a.categoryId||''),nomeEn:String(a.categoryFirstName||'Outros'),nomePt:categoriaPt(String(a.categoryFirstName||'Outros')),subcategorias:[]};
    for(const b of a.categoryFirstList||[]){
+    const sub={id:String(b.categorySecondId||b.categoryId||''),nomeEn:String(b.categorySecondName||''),categorias:[]};
     for(const c of b.categorySecondList||[]){
      if(!c.categoryId)continue;
      const grupo=String(a.categoryFirstName||'Outros');
      all.push({id:String(c.categoryId),nomeEn:String(c.categoryName||''),grupoEn:grupo,subgrupoEn:String(b.categorySecondName||''),grupoPt:categoriaPt(grupo)});
+      sub.categorias.push({id:String(c.categoryId),nomeEn:String(c.categoryName||''),nomePt:categoriaPt(String(c.categoryName||''))});
     }
+    if(sub.categorias.length)grupo.subcategorias.push(sub);
    }
+   if(grupo.subcategorias.length)hierarquia.push(grupo);
   }
-  categoryCache=all;categoryAt=Date.now();return all;
+  all.hierarquia=hierarquia;categoryCache=all;categoryAt=Date.now();return all;
  }
- r.get('/categorias',async(req,res,next)=>{try{const list=await categories(req.query.atualizar==='1');res.set('Cache-Control','no-store').json({categorias:list,total:list.length})}catch(e){next(e)}});
+ r.get('/categorias',async(req,res,next)=>{try{const list=await categories(req.query.atualizar==='1');res.set('Cache-Control','no-store').json({categorias:list,hierarquia:list.hierarquia||[],total:list.length})}catch(e){next(e)}});
+ function urlList(value, out=[]){
+   if(typeof value==='string'){const u=httpsUrl(value);if(u&&!out.includes(u))out.push(u);return out}
+   if(Array.isArray(value)){for(const item of value)urlList(item,out);return out}
+   if(value&&typeof value==='object')for(const item of Object.values(value))urlList(item,out);
+   return out;
+ }
+ function normalizeVariant(v){return {vid:String(v?.vid||v?.id||''),sku:String(v?.variantSku||v?.sku||''),nome:String(v?.variantNameEn||v?.nameen||v?.variantName||''),chave:String(v?.variantKey||v?.variantkey||''),precoUSD:priceUSD(v?.variantSellPrice??v?.sellprice??v?.sellPrice),imagem:httpsUrl(v?.variantImage||v?.img)||null,peso:v?.variantWeight??v?.weight??null,dimensoes:{comprimento:v?.variantLength??null,largura:v?.variantWidth??null,altura:v?.variantHeight??null}}}
+ r.post('/gerencial/atualizar-detalhes/:id',async(req,res,next)=>{try{
+   const id=String(req.params.id||'').trim();if(!/^[A-Za-z0-9-]{8,120}$/.test(id))return res.status(400).json({erro:'ID CJ inválido.'});
+   const exists=await pool.query('SELECT id_externo,nome,dados FROM public.cj_produtos WHERE id_externo=$1',[id]);
+   const detalhe=await call('/product/productDetail/query',{method:'POST',body:{id}});
+   const variantesApi=await call('/product/variant/query?'+new URLSearchParams({pid:id}));
+   const variantes=(Array.isArray(variantesApi)?variantesApi:Array.isArray(variantesApi?.variants)?variantesApi.variants:[]).map(normalizeVariant).filter(v=>v.vid);
+   let sizeChart=null;try{sizeChart=await call('/product/sizeChart/query?'+new URLSearchParams({pid:id}))}catch(e){sizeChart={configured:false}}
+   let videos=[];try{const v=await call('/product/queryVideosByProductId',{method:'POST',body:{productId:id}});videos=(Array.isArray(v)?v:[]).filter(x=>x?.videoState==='ON_STATE'&&(x?.isFree==='1'||x?.isBuy===true||[2,3,4].includes(Number(x?.copyrightBuyType)))).map(x=>({id:String(x.id||x.videoId||''),url:httpsUrl(x.videoUrl)||null,capa:httpsUrl(x.coverURL)||null,nome:String(x.videoName||''),duracao:Number(x.duration)||null,autorizado:true})).filter(x=>x.url)}catch(e){videos=[]}
+   const root=detalhe&&typeof detalhe==='object'?detalhe:{};const imagens=[...new Set(urlList(root))].slice(0,100);
+   const enriquecido={detalhesCJ:root,variantesCJ:variantes,estoqueCJ:root.variantInventory||root.inventoryInfo||null,tabelaMedidasCJ:sizeChart,imagensCJ:imagens,videosAutorizadosCJ:videos,detalhesAtualizadosEm:new Date().toISOString()};
+   if(exists.rowCount)await pool.query("UPDATE public.cj_produtos SET imagem=COALESCE(NULLIF($2,''),imagem),dados=COALESCE(dados,'{}'::jsonb)||$3::jsonb,atualizado_em=NOW() WHERE id_externo=$1",[id,httpsUrl(root.bigimg||root.bigImage||root.productImage)||'',JSON.stringify(enriquecido)]);
+   res.json({ok:true,id,persistido:exists.rowCount>0,variantes:variantes.length,imagens:imagens.length,tabelaMedidas:Boolean(sizeChart?.configured),videosAutorizados:videos.length,atualizadoEm:enriquecido.detalhesAtualizadosEm});
+ }catch(e){next(e)}});
  r.get('/variantes/:id',async(req,res,next)=>{try{
   const id=String(req.params.id);const x=await pool.query('SELECT id_externo,nome,dados FROM cj_produtos WHERE id_externo=$1',[id]);
   if(!x.rowCount)return res.status(404).json({erro:'Produto não encontrado'});
-  const data=await call('/product/variant/query?'+new URLSearchParams({pid:id}));
-  const list=Array.isArray(data)?data:Array.isArray(data?.variants)?data.variants:[];
-  res.json({produto:x.rows[0].nome,variantes:list.slice(0,100).map(v=>({vid:String(v.vid||v.id||''),sku:v.variantSku||v.sku||'',nome:v.variantNameEn||v.variantName||'',precoUSD:priceUSD(v.variantSellPrice??v.sellPrice??v.sellprice),imagem:httpsUrl(v.variantImage||v.img)||null}))});
+  const cached=x.rows[0].dados&&Array.isArray(x.rows[0].dados.variantesCJ)?x.rows[0].dados.variantesCJ:null;
+  const list=cached||await call('/product/variant/query?'+new URLSearchParams({pid:id}));
+  const variants=Array.isArray(list)?list:Array.isArray(list?.variants)?list.variants:[];
+  res.json({produto:x.rows[0].nome,variantes:variants.map(v=>cached? v : normalizeVariant(v))});
  }catch(e){next(e)}});
  r.post('/variantes/:id/publicar',async(req,res,next)=>{try{
   const id=String(req.params.id),vid=String(req.body?.vid||'');
@@ -151,10 +184,11 @@ function createCJ(pool, { safeMode = false } = {}){
   const usd=priceUSD(v.variantSellPrice??v.sellPrice??v.sellprice);
   if(usd===null)return res.status(400).json({erro:'Variante sem preço USD único válido.'});
   const cambio=(await getRate(pool)).taxa;
-  const c=await pool.query("SELECT valor FROM config WHERE chave='cronjob_automacao_v1'");
-  const cfg={margem:30,frete:20,reserva:0,...(c.rows[0]?.valor||{})};
+  const base=await getPricing(pool);
+  const cfg={margem:0,frete:0,reserva:0};
   if(![cfg.margem,cfg.frete,cfg.reserva].every(n=>Number.isFinite(Number(n))&&Number(n)>=0)||Number(cfg.margem)+Number(cfg.reserva)>=100)throw Error('Markup inválido');
-  const custo=roundUp(usd*cambio),base=await getPricing(pool),preco=calc(custo,{...base,margem:validarMargem(gate.rows[0].margem_percentual,base)});
+  const margem=validarMargem(gate.rows[0].margem_percentual,base);
+  const custo=roundUp(usd*cambio),preco=calc(custo,{...base,margem});
   const db=await pool.connect();try{await db.query('BEGIN');
    await db.query("INSERT INTO config(chave,valor) VALUES('produtos','[]'::jsonb) ON CONFLICT(chave) DO NOTHING");
    const locked=await db.query("SELECT valor FROM config WHERE chave='produtos' FOR UPDATE");
@@ -163,7 +197,10 @@ function createCJ(pool, { safeMode = false } = {}){
    const checkedGate=await db.query("SELECT 1 FROM public.cj_curadoria WHERE id_externo=$1 AND decisao='aprovado' FOR UPDATE",[id]);
    if(!checkedGate.rowCount||!check.rowCount||!tituloAprovado(check.rows[0])||check.rows[0].status==='desativado')throw Error('Produto sem aprovação comercial/PT-BR válida ou desativado; publicação cancelada.');
    const row=x.rows[0],key='cj-'+id,prev=catalog.find(z=>String(z.id)===key)||{};
-   const prod={...prev,id:key,nome:check.rows[0].nome_ptbr,descricao:check.rows[0].descricao_ptbr||'',categoria:row.categoria,imagem:httpsUrl(v.variantImage||v.img)||row.imagem,imagens:extrairGaleriaCJ(row, prev, httpsUrl(v.variantImage||v.img)||row.imagem),precoPor:preco,custoFornecedor:custo,precoOriginalUSD:usd,cambioAplicado:cambio,freteEstimado:Number(cfg.frete),fornecedor:'CJ Dropshipping',cjProductId:id,cjVariantId:vid,sku:v.variantSku||v.sku||row.sku,ativo:true};
+   const cjDados=row.dados&&typeof row.dados==='object'?row.dados:{};
+   const variantesPublicas=Array.isArray(cjDados.variantesCJ)?cjDados.variantesCJ.filter(z=>z&&z.vid).map(z=>({id:z.vid,nome:z.nome||z.chave||z.sku||z.vid,sku:z.sku||'',chave:z.chave||'',precoUSD:z.precoUSD,imagem:httpsUrl(z.imagem)||null,peso:z.peso,dimensoes:z.dimensoes})):[];
+   const imagensPublicas=[...new Set([...extrairGaleriaCJ(row, prev, httpsUrl(v.variantImage||v.img)||row.imagem),...(Array.isArray(cjDados.imagensCJ)?cjDados.imagensCJ:[])].map(httpsUrl).filter(Boolean))].slice(0,100);
+   const prod={...prev,id:key,nome:check.rows[0].nome_ptbr,descricao:check.rows[0].descricao_ptbr||'',categoria:row.categoria,imagem:httpsUrl(v.variantImage||v.img)||row.imagem,imagens:imagensPublicas,variantes:variantesPublicas,especificacoes:cjDados.tabelaMedidasCJ?.configured?{tabelaMedidas:cjDados.tabelaMedidasCJ}:prev.especificacoes,videos:Array.isArray(cjDados.videosAutorizadosCJ)?cjDados.videosAutorizadosCJ:[],precoPor:preco,custoFornecedor:custo,precoOriginalUSD:usd,cambioAplicado:cambio,freteEstimado:Number(cfg.frete),fornecedor:'CJ Dropshipping',cjProductId:id,cjVariantId:vid,sku:v.variantSku||v.sku||row.sku,ativo:true};
    delete prod.nomeOriginalEn; delete prod.descricaoOriginalEn; delete prod.traducaoPendente;
    await db.query("UPDATE config SET valor=$1::jsonb WHERE chave='produtos'",[JSON.stringify([...catalog.filter(z=>String(z.id)!==key),prod])]);
    await db.query("UPDATE cj_produtos SET status='publicado',motivo=NULL,preco_usd=$2,preco_brl=$3,cambio_usd_brl=$4,atualizado_em=NOW(),dados=dados||$5::jsonb WHERE id_externo=$1",[id,usd,preco,cambio,JSON.stringify({varianteSelecionada:vid})]);
@@ -180,7 +217,7 @@ function createCJ(pool, { safeMode = false } = {}){
  }catch(e){next(e)}});
  async function ensureTable(){
    const x=await pool.query("SELECT to_regclass('public.cj_produtos') AS tabela");
-   if(!x.rows[0].tabela)throw Error('Execute primeiro o arquivo SQL 005_cj_dropshipping.sql no Neon.');
+   if(!x.rows[0].tabela)throw Error('A estrutura CJ não está instalada no banco conectado.');
  }
  r.get('/status',async(req,res,next)=>{try{const cache=await getSaved(pool);res.set('Cache-Control','no-store');res.json({sincronizacao:lastSync,configurada:!!process.env.CJ_API_KEY,cambioConfigurado:!!process.env.AWESOME_API_KEY||!!process.env.CJ_USD_BRL,awesomeConfigurada:!!process.env.AWESOME_API_KEY,cambioCache:cache?{taxa:Number(cache.taxa),consultadoEm:cache.consultadoEm}:null,executando:busy,...last})}catch(e){next(e)}});
  r.post('/cambio/atualizar',async(req,res,next)=>{try{const cambio=await getRate(pool,{force:true});res.set('Cache-Control','no-store');res.json({ok:true,cambio})}catch(e){next(e)}});
@@ -213,18 +250,21 @@ function createCJ(pool, { safeMode = false } = {}){
    return v?String(v).toUpperCase():null; // Ausência de dado NÃO confirma estoque no BR.
  }
  r.get('/gerencial/regras',async(req,res,next)=>{try{
-   await ensureCuradoria(pool);const [cfg,cambio,extra]=await Promise.all([getPricing(pool),getRate(pool),getActiveExtraCampaign(pool).catch(()=>null)]);
+   await ensureCuradoria(pool);const [cfg,cambio,extra,ambiente]=await Promise.all([getPricing(pool),getRate(pool),getActiveExtraCampaign(pool).catch(()=>null),databaseIdentity(pool)]);
    res.set('Cache-Control','no-store').json({regras:{frete:cfg.frete,reserva:cfg.reserva,
       taxaPagamento:cfg.taxaPagamento,tributos:cfg.tributos,comissaoDireta:cfg.comissaoDireta,comissaoIndireta1:cfg.comissaoIndireta1,comissaoIndireta2:cfg.comissaoIndireta2,comissaoExtra:extra?Number(extra.percentual_extra):0,
       despesaFixa:cfg.despesaFixa,protecao:cfg.protecao},comissaoExtraAtiva:Boolean(extra),cambio:{taxa:cambio.taxa,fonte:cambio.fonte,
-      aviso:cambio.aviso||null}});
+      aviso:cambio.aviso||null},ambiente});
  }catch(e){next(e)}});
  r.post('/gerencial/previsualizar',async(req,res)=>{try{
    await ensureCuradoria(pool);
    const b=req.body||{},palavra=String(b.palavra||'').trim().slice(0,100),pagina=Number(b.pagina||1);
    const quantidade=Number(b.quantidade||10);
    const apenasBR=b.origem==='BR';
+   const filtroDisponibilidade=['available','informed'].includes(String(b.disponibilidade||''))?String(b.disponibilidade):'all';
+   const minUSD=b.minUSD===''||b.minUSD===null||b.minUSD===undefined?null:Number(b.minUSD);
    const maxUSD=b.maxUSD===''||b.maxUSD===null||b.maxUSD===undefined?null:Number(b.maxUSD);
+   if(minUSD!==null&&(!Number.isFinite(minUSD)||minUSD<0||minUSD>100000))throw Error('Custo mÃ­nimo em USD invÃ¡lido.');
    if(maxUSD!==null&&(!Number.isFinite(maxUSD)||maxUSD<=0||maxUSD>100000))throw Error('Custo máximo em USD inválido.');
    const categorias=Array.isArray(b.categorias)?[...new Set(b.categorias.map(String))]:[];
    if(!Number.isInteger(quantidade)||quantidade<1||quantidade>30||!Number.isInteger(pagina)||pagina<1||pagina>1000||categorias.length>10)
@@ -232,18 +272,19 @@ function createCJ(pool, { safeMode = false } = {}){
    if(!palavra&&!categorias.length)throw Error('Informe palavra-chave ou selecione categoria CJ.');
    if(categorias.length){const all=await categories();const valid=new Set(all.map(c=>c.id));
      if(categorias.some(id=>!valid.has(id)))throw Error('Categoria inválida. Recarregue as categorias CJ.');}
-   const [cambio,cfg,extra]=await Promise.all([getRate(pool),getPricing(pool),getActiveExtraCampaign(pool).catch(()=>null)]);
+   const [cambio,cfg,extra,ambiente]=await Promise.all([getRate(pool),getPricing(pool),getActiveExtraCampaign(pool).catch(()=>null),databaseIdentity(pool)]);
    const products=[],seen=new Set(),erros=[];
    for(const job of categorias.length?categorias.map(categoryId=>({categoryId})): [{keyWord:palavra}]){
      try {
        const params={page:String(pagina),size:String(quantidade),features:'enable_category',...job};
        if(apenasBR)params.countryCode='BR'; // Filtro oficial listV2: estoque no país escolhido.
+       if(minUSD!==null)params.startSellPrice=String(minUSD);
        if(maxUSD!==null)params.endSellPrice=String(maxUSD);
        if(palavra&&categorias.length)params.keyWord=palavra;
        const response=await call('/product/listV2?'+new URLSearchParams(params));
        const found=(Array.isArray(response?.content)?response.content:[])
          .flatMap(c=>Array.isArray(c.productList)?c.productList:[]);
-       for(const raw of found){const item=normalize(raw);
+       for(const raw of found){const item=normalize(raw);if(filtroDisponibilidade==='available'&&item.disponibilidade!=='disponivel')continue;if(filtroDisponibilidade==='informed'&&item.disponibilidade==='nao_informada')continue;
          if(item.id&&!seen.has(item.id)){seen.add(item.id);products.push({raw,item});}}
      }catch(e){erros.push(String(e.message).slice(0,140));}
    }
@@ -257,20 +298,30 @@ function createCJ(pool, { safeMode = false } = {}){
    const itens=products.map(({raw,item})=>{
      previewCache.set(item.id,{raw,fim:now+30*60*1000});
      const saved=map.get(item.id);
-     const custoBRL=item.custoUsd===null?null:roundUp(item.custoUsd*cambio.taxa);
-     let financeiro=null;try{if(custoBRL>0&&saved?.margem_percentual!=null)financeiro=calculateProduct({custoFornecedor:custoBRL,margem:Number(saved.margem_percentual)}, {...cfg,comissaoExtra:extra?Number(extra.percentual_extra):0},{extraAplicavel:Boolean(extra),beneficiarioDiretoElegivel:true})}catch{}
+       const custoBRL=item.custoUsd===null?null:roundUp(item.custoUsd*cambio.taxa);
+     let financeiroBase=null,financeiro=null;try{if(custoBRL>0){const config={...cfg,comissaoExtra:extra?Number(extra.percentual_extra):0};financeiroBase=calculateProduct({custoFornecedor:custoBRL,...config,margem:0},config,{extraAplicavel:Boolean(extra),beneficiarioDiretoElegivel:true});financeiro=saved?.margem_percentual==null?financeiroBase:calculateProduct({custoFornecedor:custoBRL,...config,margem:Number(saved.margem_percentual)},config,{extraAplicavel:Boolean(extra),beneficiarioDiretoElegivel:true})}}catch{}
      return {id:item.id,nome:item.nome,sku:item.sku,imagem:item.imagem,categoria:
-       categoriaPt(raw.oneCategoryName||raw.twoCategoryName||raw.threeCategoryName||item.categoria),
+       categoriaPt(raw.oneCategoryName||item.categoria),subcategoria:String(raw.twoCategoryName||raw.threeCategoryName||'Não informada').slice(0,160),
        urlCJ:produtoCJUrl(raw),origemEstoque:apenasBR?'BR':origemConfirmada(raw),
        frete:raw.addMarkStatus===1?'Selo frete grátis CJ; confirmar para BR':'Não cotado',
-       custoUSD:item.custoUsd,custoBRL,precoIndividual:financeiro?.precoVitrine||null,financeiro,
+       custoUSD:item.custoUsd,custoBRL,precoIndividual:saved?.margem_percentual==null?null:financeiro?.precoVitrine||null,financeiro,financeiroBase,
        decisao:saved?.decisao||'pendente',margem:saved?.margem_percentual===null||saved?.margem_percentual===undefined?null:Number(saved.margem_percentual),
-       statusNeon:saved?.status||null,statusTraducao:saved?.status_traducao||null};
+       statusBanco:saved?.status||null,statusTraducao:saved?.status_traducao||null,estoque:item.estoque,disponibilidade:item.disponibilidade};
    });
-   res.set('Cache-Control','no-store').json({itens,total:itens.length,erros,cambio:{taxa:cambio.taxa,fonte:cambio.fonte},
+   res.set('Cache-Control','no-store').json({itens,total:itens.length,erros,cambio:{taxa:cambio.taxa,fonte:cambio.fonte},ambiente,
      regras:{frete:cfg.frete,reserva:cfg.reserva,taxaPagamento:cfg.taxaPagamento,
        tributos:cfg.tributos,comissaoDireta:cfg.comissaoDireta,comissaoIndireta1:cfg.comissaoIndireta1,comissaoIndireta2:cfg.comissaoIndireta2,comissaoExtra:extra?Number(extra.percentual_extra):0,comissaoExtraAtiva:Boolean(extra),despesaFixa:cfg.despesaFixa,protecao:cfg.protecao},
      aviso:'Origem do estoque e frete só são confirmados quando a CJ fornece os dados da variante/logística.'});
+ }catch(e){res.status(400).json({erro:String(e.message).slice(0,240)})}});
+ r.post('/gerencial/calcular',async(req,res)=>{try{
+   const custo=Number(req.body?.custoBRL),rawMargem=req.body?.margem;
+   if(!Number.isFinite(custo)||custo<=0)throw Error('Custo BRL inválido.');
+   const cfg=await getPricing(pool),extra=await getActiveExtraCampaign(pool).catch(()=>null);
+   const semMargem=rawMargem===null||rawMargem===undefined||rawMargem==='';
+   const margem=semMargem?0:validarMargem(rawMargem,cfg);
+   const config={...cfg,comissaoExtra:extra?Number(extra.percentual_extra):0};
+   const financeiro=calculateProduct({custoFornecedor:custo,...config,margem},config,{extraAplicavel:Boolean(extra),beneficiarioDiretoElegivel:true});
+   res.set('Cache-Control','no-store').json({financeiro,margemIndividual:semMargem?null:margem});
  }catch(e){res.status(400).json({erro:String(e.message).slice(0,240)})}});
  r.post('/gerencial/decidir',async(req,res)=>{
    const b=req.body||{},id=String(b.id||'').trim(),decisao=b.decisao;
@@ -322,14 +373,30 @@ function createCJ(pool, { safeMode = false } = {}){
        await db.query('COMMIT');
      }catch(e){await db.query('ROLLBACK').catch(()=>{});throw e}
      finally{db.release()}
-     let sync=null;try{sync=await syncNow()}catch(e){sync={aviso:'Decisão gravada no Neon; sincronização pendente: '+String(e.message).slice(0,120)}}
+     let sync=null;try{sync=await syncNow()}catch(e){sync={aviso:'Decisão gravada no banco conectado; sincronização pendente: '+String(e.message).slice(0,120)}}
      const translated=await pool.query('SELECT status,status_traducao FROM public.cj_produtos WHERE id_externo=$1',[id]);
+     const ambiente=await databaseIdentity(pool);
      res.json({ok:true,id,decisao,margem:margin,precoVitrine:resultPreco,
-       statusNeon:translated.rows[0]?.status||'não importado',statusTraducao:translated.rows[0]?.status_traducao||'pendente',
-       sincronizacao:sync,mensagem:decisao==='aprovado'?'Aprovado e registrado no Neon. Publicação depende de PT-BR aprovado e dados válidos.':'Rejeitado. Não será publicado pela sincronização CJ.'});
+       statusBanco:translated.rows[0]?.status||'não importado',statusTraducao:translated.rows[0]?.status_traducao||'pendente',ambiente,
+       sincronizacao:sync,mensagem:decisao==='aprovado'?'Aprovado e registrado no '+ambiente.rotulo+'. Publicação depende de PT-BR aprovado e dados válidos.':'Rejeitado. Não será publicado pela sincronização CJ.'});
    }catch(e){res.status(400).json({erro:String(e.message).slice(0,240)})}
  });
  r.get('/integracao/versao',(req,res)=>res.set('Cache-Control','no-store').json({versao:'7.1',portaoPtbr:true,sincronizacaoManual:true}));
+ r.post('/gerencial/enviar-robo-copy',async(req,res,next)=>{try{
+   const ids=Array.isArray(req.body?.ids)?[...new Set(req.body.ids.map(String).filter(x=>/^[A-Za-z0-9_-]{1,150}$/.test(x)))]:[];
+   if(!ids.length||ids.length>1000)return res.status(400).json({erro:'Selecione ao menos um produto e informe IDs válidos.'});
+   const table=await pool.query("SELECT to_regclass('public.robo_copy_produtos') AS tabela");
+   if(!table.rows[0]?.tabela)return res.status(409).json({erro:'A fila do Robô Copy não está instalada no PostgreSQL local.'});
+   const valid=await pool.query(`SELECT p.id_externo,p.dados
+     FROM public.cj_produtos p JOIN public.cj_curadoria c ON c.id_externo=p.id_externo
+     WHERE p.id_externo=ANY($1::text[]) AND c.decisao='aprovado' AND p.status<>'desativado'
+       AND p.preco_usd>0 AND p.imagem IS NOT NULL`,[ids]);
+   const enfileirados=[];const ignorados=[];
+   for(const row of valid.rows){const produtoId='cj-'+String(row.id_externo);const url='http://localhost:3000/produto.html?id='+encodeURIComponent(produtoId);const q=await pool.query(`INSERT INTO public.robo_copy_produtos(produto_id,produto_url,status,origem)
+     VALUES($1,$2,'processando','cj_admin_local') ON CONFLICT(produto_id) DO NOTHING RETURNING produto_id`,[produtoId,url]);if(q.rowCount)enfileirados.push(produtoId);else ignorados.push(produtoId);}
+   const validIds=new Set(valid.rows.map(x=>String(x.id_externo)));ids.filter(id=>!validIds.has(id)).forEach(id=>ignorados.push(id));
+   res.json({ok:true,enfileirados,duplicados:[...new Set(ignorados)],mensagem:enfileirados.length+' produto(s) encaminhado(s) à fila local do Robô Copy.'});
+ }catch(e){next(e)}});
  r.post('/sincronizar-aprovados',async(req,res)=>{try{res.json(await syncNow())}catch(e){res.status(500).json({erro:'Falha ao sincronizar produtos CJ aprovados. Consulte logs do servidor.'})}});
  async function startImport(b,source='manual'){
    if(busy)return {iniciado:false,motivo:'Importação CJ já em execução.'};

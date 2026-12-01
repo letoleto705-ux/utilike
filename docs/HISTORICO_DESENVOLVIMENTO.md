@@ -509,3 +509,107 @@ A versao atual foi iniciada em `http://localhost:3001` porque `localhost:3000` j
 **Testes:** `/api/saude` retornou 200; `index.html` retornou 200; `status_compra.html` sem sessao retornou 302; `npm.cmd run check`, 8 testes focados e `git diff --check` passaram. A verificacao visual mobile confirmou duas colunas e acoes ocultas.
 **Neon/Render:** Nao acessados ou alterados. Push e deploy nao realizados.
 **Situacao:** Ambiente local reativado; desenvolvimento deve continuar exclusivamente em `utilike_local` ate nova autorizacao.
+
+## GATILHO LAYOUT - CORREÇÃO URGENTE DE PISCAGEM E SOBREPOSIÇÃO - 2026-12-01
+
+**Solicitação:** Corrigir a instabilidade visual introduzida pelo cabeçalho retrátil, mantendo a pesquisa fixa no localhost.
+**Causa identificada:** O estado compacto alterava a altura de `header.top` enquanto o `ResizeObserver` do layout desktop observava esse mesmo elemento e recalculava a área rolável. O limiar de compactação também era calculado a partir de `header.offsetHeight`, criando dependência de uma medida que mudava durante a alteração de classe.
+**Arquivos modificados:** `public/vitrine-uk.js`, `public/index.html`, `tests/vitrine-scroll-header.test.js`, `AGENTS.md`, `docs/HISTORICO_DESENVOLVIMENTO.md`, `docs/ESTADO_ATUAL_PROJETO.md`.
+**Correção:** Removido o observador acoplado ao cabeçalho; mantido apenas o recálculo por redimensionamento da janela; adotado limiar fixo de 72 px; fundo branco opaco, isolamento estrutural e z-index moderado na barra sticky; nenhuma barra duplicada foi criada.
+**Testes:** `node --check public/vitrine-uk.js`, `npm.cmd run check`, 6 testes focados de vitrine, `git diff --check` e verificação visual local com rolagem lenta/rápida/repetitiva, retorno ao topo, pesquisa, categoria, console sem erros e larguras 320, 390, 768, 1366 e 1920 px.
+**Banco/produção:** Nenhuma migration, SQL ou alteração no PostgreSQL; Neon, Render, CJ, cronjob, commit, push e deploy não foram acessados.
+**Situação:** Correção implementada e disponível no localhost; atualização da página é suficiente, sem reinício do servidor.
+
+## GATILHO LAYOUT - BARRA DE PESQUISA FIXA E CABEÇALHO RETRÁTIL - 2026-12-01
+
+**Solicitação:** manter a pesquisa da vitrine acessível durante a rolagem em desktop, mobile e tablets, preservando o cabeçalho completo no topo e as funções existentes.
+**Arquivos modificados:** `public/vitrine-uk.js`, `AGENTS.md`, `docs/ESTADO_ATUAL_PROJETO.md`.
+**Arquivo criado:** `tests/vitrine-scroll-header.test.js`.
+**Implementação:** o cabeçalho original recebe `position: sticky` e estado `uk-compact` controlado por `requestAnimationFrame`; marca, atalhos e categorias são ocultados somente durante a rolagem, enquanto a mesma pesquisa, câmera e lupa permanecem disponíveis. A navegação inferior mobile e contadores foram preservados.
+**Validação visual local:** larguras 320, 360, 390, 430, 768, 1024, 1366 e 1920; barra no topo durante rolagem, retorno ao cabeçalho completo em `scrollY=0`, sem overflow horizontal. Em mobile a barra inferior permaneceu visível; em desktop permaneceu oculta.
+**Testes:** `tests/vitrine-scroll-header.test.js` e `tests/vitrine-mobile-cards.test.js` passaram; `npm.cmd run check`, `node --check public/vitrine-uk.js` e `git diff --check` passaram.
+**Banco/produção:** nenhuma migration, SQL, Neon, Render, CJ, cronjob, commit, push ou deploy foi executado.
+**Situação:** Concluído localmente; reinicialização do servidor não é necessária para arquivos estáticos, embora uma atualização da página seja recomendada.
+
+## GATILHO CJ DROPSHIPPING - CONCLUSÃO DA INTERFACE ADMINISTRATIVA - 2026-12-02
+
+**Solicitação:** Conectar no navegador as categorias hierárquicas, filtros, resultados, seleção, curadoria, importação e enriquecimento já existentes no backend local.
+**Arquivos modificados:** `public/cj-dropshipping.html`, `cj-dropshipping-routes.js`, `AGENTS.md`, `docs/ESTADO_ATUAL_PROJETO.md`, `docs/HISTORICO_DESENVOLVIMENTO.md`.
+**Implementado:** árvore oficial grupo → categoria secundária → subcategoria final com IDs; filtros de Brasil/origem, disponibilidade, custo mínimo/máximo, palavra-chave, quantidade e página; resultados com foto, PID, SKU, categoria, disponibilidade e situação; seleção individual/lote; progresso real de processamento, importação, tradução e falhas; busca de produtos registrados por PID/SKU/nome/tradução.
+**Integração preservada:** `/gerencial/previsualizar`, `/gerencial/decidir` e `/gerencial/atualizar-detalhes/:id`; o fluxo continua exigindo tradução PT-BR e aprovação comercial para publicação.
+**Testes:** `node --check cj-dropshipping-routes.js`, validação do script inline via `new Function`, `npm.cmd run check` e `git diff --check` passaram. O navegador carregou `cj-dropshipping.html` no localhost e mostrou os controles; as APIs protegidas retornaram 401 sem sessão administrativa.
+**Banco/produção:** nenhuma migration criada/executada nesta etapa; nenhum produto foi reimportado; PID `1387692550646796288` não foi consultado sem sessão. Neon, Render, compras externas, commit, push e deploy não foram acessados.
+**Situação:** interface implementada; homologação funcional autenticada e confirmação do produto existente permanecem pendentes por falta de sessão administrativa compartilhada.
+
+## GATILHO CJ DROPSHIPPING + VITRINE - ENRIQUECIMENTO INCREMENTAL - 2026-12-02
+
+**Continuidade local verificada em 2026-12-01:** o modo seguro passou a permitir apenas operações administrativas CJ que gravam localmente. Foram consultadas 578 categorias (14 grupos e 89 subgrupos); um produto real foi aprovado, importado sem cobrança e enriquecido com 20 variantes e 11 imagens. A publicação pública permaneceu bloqueada pela ausência de tradução PT-BR aprovada. `tests/etapa7.test.js` passou 4/4, junto com `npm.cmd run check`, sintaxe e `git diff --check`.
+
+**Solicitacao:** Auditar e reparar o pipeline CJ local e preparar o enriquecimento da página de produto sem importação em massa, publicação, compra ou pagamento.
+**Diagnostico:** `public.cj_produtos` não possuía cinco colunas já exigidas pelo tradutor/publicador: `nome_ptbr`, `descricao_ptbr`, `idioma_origem`, `status_traducao` e `traduzido_em`. O modo seguro também não liberava a consulta controlada de frete/detalhes.
+**Arquivos modificados:** `server.js`, `cj-dropshipping-routes.js`, `vitrine-routes.js`, `public/cj-dropshipping.html`.
+**Arquivo criado:** `database/022_cj_schema_compatibilidade_detalhes.sql`.
+**Banco:** backup local validado com `pg_restore --list`; migration 022 aplicada e registrada em `public.uti_like_migrations` somente em `utilike_local`. Nenhum Neon/Render foi acessado.
+**Validação CJ:** busca controlada `dress` retornou 3 produtos; detalhe controlado de um produto retornou 8 variantes, 13 imagens, sem tabela de medidas e sem vídeo autorizado. Como o produto não estava registrado localmente, a amostra não foi persistida.
+**Testes:** `node --check` dos módulos alterados, `npm.cmd run check` e `git diff --check`; o teste legado `tests/etapa7.test.js` continua com mocks incompatíveis com `pool.connect`/consulta atual e não foi alterado para mascarar a falha.
+**Commit/Push/Deploy:** Não/Não/Não.
+**Situacao:** Implementação parcial, preparada para homologação local; importação e publicação continuam bloqueadas no modo seguro.
+### Registro - GATILHO PRECIFICAÇÃO CENTRAL + INTEGRAÇÃO CJ - 2026-12-01
+
+**Solicitação:** Corrigir exclusivamente a comunicação financeira entre a Precificação Central e a Integração CJ no localhost, mantendo a margem individual na CJ e sem recalcular o catálogo.
+**Diagnóstico:** As comissões ficavam zeradas porque a prévia só calculava quando havia margem individual; os custos operacionais não eram enviados ao primeiro argumento do motor oficial; e a ordem de propagação permitia que a margem legada sobrescrevesse a margem individual. A tabela também renderizava margem antes do custo operacional.
+**Arquivos modificados:** `precificacao-central.js`, `cj-dropshipping-routes.js`, `server.js`, `public/cronjob.html`, `public/cj-dropshipping.html`.
+**Arquivo criado:** `tests/precificacao-cj-integracao.test.js`.
+**Banco:** `utilike_local`, PostgreSQL local, confirmado por `current_database()`. A configuração existente foi lida, gravada com os mesmos valores para validar o endpoint e lida novamente; nenhuma migration foi criada ou executada.
+**Parâmetros recuperados:** frete 20; reserva 2%; pagamento 6%; tributos 0%; comissão direta 20%; indireta 1 5%; indireta 2 5%; extra 0%; despesa fixa 0; proteção cambial 0%.
+**Validação financeira:** com custo BRL 30 e margem individual 50%, o motor real retornou custo bruto operacional R$ 55,88, preço de vitrine R$ 81,38, lucro comercial R$ 25,50, comissões R$ 5,10/R$ 1,28/R$ 1,28/R$ 0,00 e lucro real previsto R$ 17,84.
+**Testes:** teste focado de integração, `node --check`, scripts inline, `npm.cmd run check`, `git diff --check`, login local, persistência/leitura e cálculo via rota. O botão de recálculo completo foi removido e salvar regras não altera produtos publicados.
+**Commit/Push/Deploy:** Não/Não/Não. Neon e Render não foram acessados.
+**Situação:** Concluído no escopo local; consulta externa da CJ não foi repetida nesta etapa e permanece pendente para homologação específica.
+
+### Registro - GATILHO VITRINE - sticky e carrossel promocional - 2026-12-01
+
+**Data:** 2026-12-01
+**Gatilho:** VITRINE
+**Solicitação:** Ajustar o cabeçalho sticky e o carrossel promocional exclusivamente no localhost, preservando banners, campanhas, indicação, autenticação, carrinho, sacola e notificações.
+**Diagnóstico realizado:** A regra mobile tornava `.top` relativo; o carrossel não distinguia swipe de clique e não pausava de forma centralizada durante modais. O patch de referência `Uti_Like_vitrine_sticky_carrossel.patch` não foi localizado no repositório.
+**Arquivos modificados:** `public/index.html`, `tests/vitrine-scroll-header.test.js`.
+**Arquivos criados:** Nenhum.
+**Arquivos excluídos:** Nenhum.
+**Alterações no backend:** Nenhuma.
+**Alterações no frontend:** Sticky explícito em mobile com `top: 0` e `z-index: 100`; carrossel com rotação de 5,6 segundos, setas, indicadores, pausa/reprodução, swipe sem clique acidental, pausa durante interação, modais e aba oculta; modal de pesquisa por foto com retorno de foco. A pesquisa visual continua informando a indisponibilidade do mecanismo server-side quando a rota não existe.
+**Alterações no banco de dados:** Nenhuma. Nenhuma migration, SQL, Neon ou Render foi acessado.
+**Testes executados:** `node --check public/vitrine-uk.js`, sintaxe dos scripts inline de `public/index.html`, `node --test tests/vitrine-scroll-header.test.js`, `npm.cmd run check` e `git diff --check`.
+**Resultado dos testes:** 5 testes focados passaram; check do projeto, sintaxe e diff passaram. O servidor localhost ainda precisou ser iniciado para validação de navegador.
+**Commit realizado:** Não
+**Push realizado:** Não
+**Deploy realizado:** Não
+**Situação atual:** Implementação local preparada para validação visual.
+**Pendências:** Confirmar no navegador local as resoluções 320, 360, 390, 414, 768, 1024, 1366 e 1920 pixels.
+**Próxima etapa recomendada:** Executar a checagem visual local sem autenticação, sem pedidos e sem chamadas de produção.
+### Correção da base do markup financeiro - 2026-12-01
+
+**Gatilho:** PRECIFICAÇÃO CENTRAL. **Solicitação:** aplicar a margem individual ao custo operacional completo, sem atualizar catálogo ou produção.
+
+**Diagnóstico:** o motor aplicava markup antes dos encargos sobre venda; a prévia da reprecificação não passava seus encargos ao motor. A publicação segura usa o preço armazenado na aprovação, inclusive para aprovações antigas.
+
+**Arquivos modificados:** `affiliate-pricing.js`, `cj-curadoria.js`, `cj-reprecificacao.js`, `tests/precificacao-cj-integracao.test.js` e este registro. **Criado:** `tests/precificacao-markup.test.js`. Nenhum arquivo excluído.
+
+**Alterações:** preço resolvido por B*(1+M)/(1-T*(1+M)); aprovação rejeita denominador não positivo. Bases dos encargos e percentuais das comissões preservados. Nenhum frontend, banco, catálogo ou parâmetro persistido foi alterado.
+
+**Testes:** 59 testes automatizados aprovados, incluindo 40 combinações de custos e margens, regressões financeiras e CJ; `node --check`, `npm.cmd run check` e `git diff --check` aprovados. Não houve validação autenticada de ponta a ponta nem publicação. Servidor existente não reiniciado; requer reinício seguro para carregar o código novo. Produtos aprovados com preço anterior conservam esse preço armazenado.
+
+**Commit/push/deploy:** não. **Situação:** implementação local testada, homologação administrativa pendente. **Próxima etapa:** reiniciar pelo iniciador seguro e homologar com dados de teste sem atualizar o catálogo.
+### Calculadora Universal de Precificação - 2026-12-01
+
+**Gatilho:** CALCULADORA DE PRECIFICAÇÃO. **Solicitação:** criar uma calculadora administrativa única para simular custos BRL/USD, encargos, markup, comissões e projeção de vendas sem persistir simulações.
+
+**Arquivos criados:** `calculadora-routes.js`, `public/calculadora.html`, `tests/calculadora-precificacao.test.js`. **Arquivos modificados:** `server.js`, `public/cj-dropshipping.html`, `public/cj-reprecificacao.html`, `public/cronjob.html`.
+
+**Implementação:** rota administrativa `/api/admin/calculadora` com `/regras`, `/cambio` e `/simular`; a simulação reutiliza `affiliate-pricing.js` e a cotação existente `cambio-awesome.js`. BRL dispensa câmbio; USD pode usar AwesomeAPI/cache ou cotação manual não persistida. A página oferece carregamento de regras sem margem padrão, projeção, distribuição visual, cópia do demonstrativo, limpeza e navegação compartilhada.
+
+**Preservação:** nenhum produto, preço publicado, comissão oficial, pedido, extrato, migration ou registro de simulação foi alterado. A calculadora é protegida por autenticação administrativa.
+
+**Testes:** 52 testes focados/regressivos aprovados nesta rodada; `node --check`, `npm.cmd run check`, `git diff --check` e `/api/saude` HTTP 200. A rota nova ainda não foi exercitada pelo processo HTTP porque o servidor atual antecede esta alteração; reinício pelo iniciador seguro é pendência de homologação. Neon, Render, commit, push e deploy não foram acessados.
+
+**Situação:** implementação local preparada; homologação de navegador e autenticação pendente. **Próxima etapa:** reiniciar com `INICIAR_UTI_LIKE_LOCAL.bat` e validar acesso admin, modalidade BRL, modalidade USD com cotação controlada e retorno pelos dois módulos CJ.

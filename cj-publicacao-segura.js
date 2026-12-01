@@ -118,9 +118,11 @@ async function sincronizarAprovadosCJ(pool) {
       AND g.decisao='aprovado' WHERE c.status <> 'desativado'
       AND c.status_traducao='aprovado' AND NULLIF(BTRIM(nome_ptbr),'') IS NOT NULL
       AND c.traduzido_em IS NOT NULL ORDER BY c.id_externo`);
-    const aprovados = new Map(found.rows.filter(habilitado).map(r => [String(r.id_externo), r]));
+    const aprovados = new Map(found.rows.filter(r => habilitado(r)
+      && r.margem_percentual !== null && r.margem_percentual !== undefined)
+      .map(r => [String(r.id_externo), r]));
     const prec = await db.query("SELECT valor FROM config WHERE chave='cronjob_automacao_v1'");
-    const regra = {margem:30,frete:20,reserva:0,...(prec.rows[0]?.valor || {})};
+    const regra = {frete:20,reserva:0,...(prec.rows[0]?.valor || {})};
     const usados = new Set();
     let removidos = 0;
     const resultado = [];
@@ -129,6 +131,8 @@ async function sincronizarAprovadosCJ(pool) {
       // Preserva variação comercial escolhida e dados operacionais anteriores.
       const variacao = Boolean(registro.dados?.varianteSelecionada);
       const anteriorImagem = variacao ? urlImagem(anterior.imagem) : null;
+      // Produto CJ só pode ser publicado com margem individual aprovada.
+      if (registro.margem_percentual === null || registro.margem_percentual === undefined) return null;
       const preco = Number(registro.preco_brl); // A margem individual é a fonte de preço CJ.
       const produto = {
         ...anterior, id: 'cj-' + id, fornecedor:'CJ Dropshipping', cjProductId:id,
@@ -140,7 +144,7 @@ async function sincronizarAprovadosCJ(pool) {
           : (anterior.custoFornecedor || null),
         precoOriginalUSD:Number(registro.preco_usd), cambioAplicado:Number(registro.cambio_usd_brl),
         moedaFornecedor:'USD', freteEstimado: Number(regra.frete),
-        margemMarkup:registro.margem_percentual===null?(Number(anterior.margemMarkup)||Number(regra.margem)):Number(registro.margem_percentual),reservaSeguranca:Number(regra.reserva),
+        margemMarkup:Number(registro.margem_percentual),reservaSeguranca:Number(regra.reserva),
         sku:variacao && anterior.sku ? anterior.sku : registro.sku,
         cjVariantId:variacao ? (anterior.cjVariantId || registro.dados.varianteSelecionada) : (anterior.cjVariantId || null),
         ativo:true

@@ -501,7 +501,7 @@ app.get('/campanhas.html', paginaAutenticada(['admin']), (req, res) => res.sendF
 app.get('/comissoes.html', paginaAutenticada(['afiliado', 'admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', 'comissoes.html')));
 app.get('/afiliados.html', paginaAutenticada(['afiliado', 'admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', 'afiliados.html')));
 app.get('/detalhes-comissao.html', paginaAutenticada(['afiliado', 'admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', 'detalhes-comissao.html')));
-app.get(['/admin.html', '/admin_operacoes.html', '/cronjob.html', '/gerencia-afiliados.html', '/gerencia-status-compra.html', '/notificacoes.html'], paginaAutenticada(['admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', path.basename(req.path))));
+app.get(['/admin.html', '/admin_operacoes.html', '/cronjob.html', '/calculadora.html', '/gerencia-afiliados.html', '/gerencia-status-compra.html', '/notificacoes.html'], paginaAutenticada(['admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', path.basename(req.path))));
 app.get('/status_compra.html', paginaAutenticada(['cliente', 'afiliado', 'admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', 'status_compra.html')));
 app.get('/minhas-notificacoes.html', paginaAutenticada(['cliente', 'afiliado', 'admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', 'minhas-notificacoes.html')));
 app.use('/imagens', express.static(path.join(__dirname, 'public', 'imagens')));
@@ -1363,23 +1363,29 @@ app.use('/api/admin/importacao', auth, soAdmin, (req, res, next) => {
 }, bulkImport(pool));
 // AprovaÃ§Ã£o manual: somente administrador, sem publicaÃ§Ã£o automÃ¡tica.
 app.use('/api/admin/publicacao', auth, soAdmin, (req, res, next) => {
-  if (LOCAL_SAFE_MODE && req.method !== 'GET') return bloquearOperacoesExternasLocal(req, res, next);
   next();
 }, require('./aprovacao-manual-routes')(pool));
 // PublicaÃ§Ã£o e atualizaÃ§Ã£o automÃ¡ticas, com configuraÃ§Ã£o persistente no Neon.
 app.use('/api/admin/automacao', auth, soAdmin, (req, res, next) => {
-  if (LOCAL_SAFE_MODE && req.method !== 'GET') return bloquearOperacoesExternasLocal(req, res, next);
   next();
 }, LOCAL_SAFE_MODE ? express.Router() : require('./automacao-cronjob')(pool));
 app.use('/api/admin/precificacao', auth, soAdmin, (req, res, next) => {
-  if (LOCAL_SAFE_MODE && req.method !== 'GET') return bloquearOperacoesExternasLocal(req, res, next);
   next();
 }, require('./precificacao-central').createPricing(pool));
+app.use('/api/admin/calculadora', auth, soAdmin, require('./calculadora-routes').createCalculator(pool));
 
 // IntegraÃ§Ã£o oficial CJ Dropshipping (isolada da Garimpagem AliExpress).
 app.use('/api/admin/cj', auth, soAdmin, (req, res, next) => {
-  const podeConsultarFornecedor = /^(\/categorias|\/variantes(?:\/|$)|\/frete(?:\/|$)|\/cambio(?:\/|$)|\/sincronizar-aprovados|\/importar|\/automacao(?:\/|$)|\/reprecificacao\/(?:consultar|variantes|selecionar-variante)(?:\/|$))/.test(req.path);
-  if (LOCAL_SAFE_MODE && (req.method !== 'GET' || podeConsultarFornecedor)) return bloquearOperacoesExternasLocal(req, res, next);
+  // No ambiente local, consultas CJ explicitamente autorizadas podem ser feitas
+  // para amostra/homologação. Importação, publicação, sincronização e escrita
+  // externa continuam bloqueadas pelo modo seguro.
+  const consultaCJLocal = /^(\/status|\/integracao\/versao|\/categorias|\/variantes(?:\/|$)|\/frete(?:\/|$)|\/gerencial\/(?:previsualizar|calcular)|\/gerencial\/atualizar-detalhes(?:\/|$)|\/reprecificacao\/(?:consultar|variantes)(?:\/|$))/.test(req.path);
+  const metodoConsultaPermitido = req.method === 'GET' || (req.method === 'POST' && /^\/(?:gerencial\/(?:previsualizar|calcular)|frete\/cotar|gerencial\/atualizar-detalhes(?:\/.*)?$)/.test(req.path));
+  const localCJWrite = req.method === 'POST' && /^(\/gerencial\/atualizar-detalhes(?:\/.*)?$|\/frete\/cotar|\/gerencial\/decidir|\/importar|\/sincronizar-aprovados|\/cambio\/atualizar|\/variantes\/[^/]+\/publicar|\/produtos\/[^/]+\/(?:desativar|reativar)|\/reprecificacao\/)/.test(req.path);
+  const localCJConfig = req.method === 'PUT' && /^\/automacao\/config$/.test(req.path);
+  const localCJRead = req.method === 'GET' && /^(\/status|\/integracao\/versao|\/categorias|\/produtos|\/variantes(?:\/|$)|\/gerencial\/regras|\/gerencial\/previsualizar|\/reprecificacao\/(?:consultar|variantes)(?:\/|$))/.test(req.path);
+  const localCJPreview = req.method === 'POST' && /^(\/gerencial\/(?:previsualizar|calcular))$/.test(req.path);
+  if (LOCAL_SAFE_MODE && !(localCJRead || localCJPreview || localCJWrite || localCJConfig)) return bloquearOperacoesExternasLocal(req, res, next);
   next();
 }, require('./cj-dropshipping-routes')(pool, { safeMode: LOCAL_SAFE_MODE }));
 

@@ -124,3 +124,34 @@ O catalogo principal possui regra mobile para cards comerciais em duas colunas, 
 ### Ambiente local reativado - 2026-12-01
 
 O desenvolvimento local esta ativo em `http://localhost:3000`, utilizando exclusivamente `127.0.0.1:5432/utilike_local` pelo [INICIAR_UTI_LIKE_LOCAL.bat](../INICIAR_UTI_LIKE_LOCAL.bat). O modo seguro recusa conexoes remotas e valida banco, host e porta. A migration 021 do Status da Compra foi aplicada somente no banco local apos backup verificavel. Neon, Render, GitHub, push e deploy permanecem preservados. A continuidade dos gatilhos autorizados deve usar o ambiente local, sem fallback para o `.env` remoto.
+
+### Gatilho Layout - barra de pesquisa fixa e cabeçalho retrátil - 2026-12-01
+
+A vitrine local utiliza o cabeçalho original em estado completo no topo e estado compacto sticky durante a rolagem. A pesquisa, câmera e lupa permanecem acessíveis; marca, atalhos e categorias são ocultados apenas no estado compacto. O comportamento foi verificado em 320, 360, 390, 430, 768, 1024, 1366 e 1920 pixels, sem overflow horizontal. Nenhuma migration ou alteração de banco foi realizada.
+
+### Correção urgente do cabeçalho da vitrine - 2026-12-01
+
+A piscagem foi corrigida no localhost. A causa era o `ResizeObserver` do layout desktop observando um cabeçalho cuja altura era alterada pelo estado compacto, combinado com limiar baseado em `header.offsetHeight`. O observador deixou de acompanhar o cabeçalho e o limiar passou a ser fixo; a barra sticky agora possui fundo branco opaco e isolamento de camada.
+
+Foram executados `node --check`, `npm.cmd run check`, testes focados da vitrine e `git diff --check`. A verificação visual cobriu rolagem lenta, rápida e repetitiva, retorno ao topo, pesquisa, categorias, mobile/desktop e 320, 390, 768, 1366 e 1920 px, sem overflow horizontal ou erros de console observados. Não houve migration, alteração do banco, Neon, Render, commit, push ou deploy. Não é necessário reiniciar o servidor; basta recarregar a página.
+
+### Correção financeira Precificação Central + Integração CJ - 2026-12-01
+
+No localhost, a Precificação Central salva somente as regras financeiras no PostgreSQL `utilike_local`. A Integração CJ consulta essas regras e reutiliza o motor `affiliate-pricing.js` para custo operacional, margem individual, preço, comissões previstas e lucro real. O botão de recálculo completo foi removido; salvar regras não altera o catálogo publicado.
+
+A validação confirmou os parâmetros existentes e o cenário com custo BRL 30 e margem 50%: custo operacional R$ 55,88, preço R$ 81,38, lucro comercial R$ 25,50, comissões R$ 5,10/R$ 1,28/R$ 1,28/R$ 0,00 e lucro real previsto R$ 17,84. Neon, Render, commit, push, deploy e migrations não foram executados.
+
+### Conclusão da interface administrativa CJ - 2026-12-02
+
+`public/cj-dropshipping.html` agora apresenta a hierarquia oficial da CJ, filtros combinados, resultados com PID/SKU/origem/disponibilidade, seleção em lote, progresso de importação e localização de produtos pendentes de tradução. O fluxo em lote reutiliza `/gerencial/decidir` e `/gerencial/atualizar-detalhes/:id`; a publicação continua condicionada à tradução PT-BR e aprovação comercial.
+
+Foram validados sintaxe do backend, script inline da página, `npm.cmd run check` e `git diff --check`. A página administrativa carregou no localhost e exibiu os novos controles; as chamadas protegidas retornaram 401 sem sessão, portanto não foi feita homologação autenticada, consulta do PID 1387692550646796288 ou importação adicional. Neon, Render e LAYOUT permanecem inalterados.
+
+### CJ Dropshipping + Vitrine - enriquecimento local - 2026-12-02
+
+Continuidade homologada localmente: 578 categorias, 14 grupos e 89 subgrupos foram consultados; um produto real foi aprovado na curadoria, importado sem cobrança e enriquecido com 20 variantes e 11 imagens. A publicação continua exigindo tradução PT-BR aprovada. O iniciador local agora carrega somente as variáveis CJ autorizadas do `.env`, mantendo `UTI_LIKE_LOCAL_SAFE_MODE=true`.
+
+O backend e o painel CJ possuem atualização controlada de detalhes e variantes usando os contratos oficiais, com armazenamento interno em `cj_produtos.dados` apenas quando o produto já está registrado. A publicação da variante reaproveita variantes, imagens, tabela de medidas configurada e somente vídeos marcados como autorizados; a API pública continua omitindo custo, JSON bruto e vídeos sem autorização. A migration 022 foi aplicada exclusivamente em `utilike_local` após backup. A amostra real validada retornou 8 variantes e 13 imagens, sem tamanho/vídeo elegível. Importação, publicação, compras externas, pagamentos, Neon e Render continuam bloqueados ou não executados.
+### Gatilho Vitrine - sticky e carrossel promocional - 2026-12-01
+
+A vitrine mantém uma única barra de pesquisa com câmera e lupa, usando cabeçalho sticky também em mobile, tablet e desktop. O carrossel promocional preserva os quatro banners e seus destinos existentes, gira em 5,6 segundos, permite setas, indicadores, pausa/reprodução e swipe sem disparar clique acidental. A pausa ocorre durante interação, modais e ocultação da aba; `prefers-reduced-motion` permanece respeitado. A pesquisa visual continua sem reconhecimento server-side ativo e não apresenta resultados simulados. Implementação e testes são exclusivamente locais; nenhuma migration, Neon, Render, commit, push ou deploy foi realizado.
