@@ -4,6 +4,7 @@
 const {Router}=require('express');
 const {createHash}=require('node:crypto');
 const { MAX_AFFILIATE_LEVELS, resolveAffiliateChain, commissionDistribution } = require('./affiliate-chain');
+const { ensureStatusCompraPedido } = require('./status-compra');
 module.exports=function checkoutUk({pool,auth,lerCatalogoPublico,homologacao=false}){
  const router=Router(),wrap=fn=>(req,res,next)=>Promise.resolve().then(()=>fn(req,res,next)).catch(next);
  const modoHomologacao=homologacao===true;
@@ -103,6 +104,24 @@ module.exports=function checkoutUk({pool,auth,lerCatalogoPublico,homologacao=fal
  router.post('/cotacao',wrap(async(req,res)=>{const data=await calcular(req,req.body);res.set('Cache-Control','no-store').json(data)}));
  // Autenticação obrigatória apenas para perfil e registro de rascunho.
  router.use(auth,(req,res,next)=>req.user&&['cliente','admin','afiliado'].includes(req.user.perfil)?next():res.status(401).json({erro:'Entre com uma conta da Uti Like para registrar o pedido.'}));
+ router.post('/pedido',wrap(async(req,res)=>{
+  const b=req.body||{},uuidId=txt(b.chaveIdempotencia,60),e=b.endereco||{},p=b.contato||{};
+  if(!uuid(uuidId))return res.status(400).json({erro:'Identificador de idempotência inválido.'});
+  const endereco={destinatario:txt(e.destinatario,100),cep:txt(e.cep,12).replace(/\D/g,''),logradouro:txt(e.logradouro,150),numero:txt(e.numero,20),complemento:txt(e.complemento,120),bairro:txt(e.bairro,100),cidade:txt(e.cidade,100),uf:txt(e.uf,2).toUpperCase()};
+  const contato={nome:txt(p.nome||endereco.destinatario,120),email:txt(p.email,190),telefone:txt(p.telefone,40)};
+  if(!/^\d{8}$/.test(endereco.cep)||!/^[A-Z]{2}$/.test(endereco.uf)||[endereco.destinatario,endereco.logradouro,endereco.numero,endereco.bairro,endereco.cidade].some(x=>!x||/[<>]/.test(x)))return res.status(400).json({erro:'Confira o endereço de entrega.'});
+  if(!contato.nome||!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(contato.email)||contato.telefone.replace(/\D/g,'').length<10)return res.status(400).json({erro:'Informe nome, e-mail válido e telefone para o pedido.'});
+  const cotacao=await calcular(req,b);if(cotacao.indisponiveis||cotacao.itens.some(x=>!x.disponivel))return res.status(409).json({erro:'Há itens indisponíveis ou variações inválidas na sacola.'});
+  const db=await pool.connect();try{await db.query('BEGIN');const old=await db.query('SELECT id FROM checkout_uk.pedidos WHERE chave_idempotencia=$1 AND usuario=$2 AND perfil=$3',[uuidId,req.user.usuario,req.user.perfil]);if(old.rowCount){const status=await db.query('SELECT numero_publico FROM checkout_uk.status_compra_pedidos WHERE pedido_id=$1',[old.rows[0].id]);await db.query('COMMIT');return res.json({id:old.rows[0].id,numeroPublico:status.rows[0]?.numero_publico||null,status:'aguardando_pagamento',cobranca:false,duplicada:true,atribuicao:cotacao.atribuicao});}
+   await db.query(`INSERT INTO checkout_uk.compradores_dados(perfil,usuario,nome,email,telefone) VALUES($1,$2,$3,$4,$5) ON CONFLICT(perfil,usuario) DO UPDATE SET nome=EXCLUDED.nome,email=EXCLUDED.email,telefone=EXCLUDED.telefone,atualizado_em=now()`,[req.user.perfil,req.user.usuario,contato.nome,contato.email,contato.telefone]);
+   const inserted=await db.query(`INSERT INTO checkout_uk.pedidos(chave_idempotencia,usuario,perfil,nome_comprador,email_comprador,telefone_comprador,endereco_entrega,subtotal,status,frete,total,indicador_afiliado,referencia_central) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8,'aguardando_pagamento',NULL,NULL,$9,$10) RETURNING id,criado_em`,[uuidId,req.user.usuario,req.user.perfil,contato.nome,contato.email,contato.telefone,JSON.stringify(endereco),cotacao.subtotal,cotacao.atribuicao.afiliado,cotacao.atribuicao.ref]);
+   for(const i of cotacao.itens)await db.query(`INSERT INTO checkout_uk.pedido_itens(pedido_id,produto_id,variacao_id,titulo_snapshot,imagem_snapshot,quantidade,preco_unitario,total_item) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[inserted.rows[0].id,i.produtoId,i.variacaoId,i.nome,i.imagem,i.quantidade,i.precoUnitario,i.totalItem]);
+   if(cotacao.atribuicao.afiliado&&cotacao.atribuicao.afiliado!=='admin')await db.query(`INSERT INTO checkout_uk.uk_pedido_atribuicoes(pedido_id,afiliado_usuario) VALUES($1,$2) ON CONFLICT DO NOTHING`,[inserted.rows[0].id,cotacao.atribuicao.afiliado]);
+   const status=await ensureStatusCompraPedido(db,inserted.rows[0].id,{criadoPor:req.user.usuario,comprador:{identidadeId:req.user.usuario,nome:contato.nome,email:contato.email,telefone:contato.telefone,endereco},atribuicao:cotacao.atribuicao});
+   await db.query(`INSERT INTO public.uk_notificacoes(identidade_id,tipo,titulo,corpo,destino) SELECT id,'pedido','Pedido registrado', $2, $3 FROM public.uk_identidades WHERE usuario=$1 ON CONFLICT DO NOTHING`,[req.user.usuario,`Seu pedido ${status.numero_publico} foi registrado e aguarda confirmação do pagamento.`,`status_compra.html?pedido=${encodeURIComponent(status.numero_publico)}`]).catch(()=>{});
+   await db.query('COMMIT');return res.status(201).json({id:inserted.rows[0].id,numeroPublico:status.numero_publico,status:'aguardando_pagamento',cobranca:false,atribuicao:cotacao.atribuicao});
+  }catch(e){await db.query('ROLLBACK').catch(()=>{});throw e}finally{db.release()}
+ }));
  router.post('/simulacao',wrap(async(req,res)=>{
   if(!modoHomologacao)return res.status(403).json({erro:'Compra simulada desabilitada neste ambiente.'});
   if(req.user.perfil!=='admin')return res.status(403).json({erro:'Compra simulada exclusiva para administrador autorizado.'});

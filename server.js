@@ -501,7 +501,8 @@ app.get('/campanhas.html', paginaAutenticada(['admin']), (req, res) => res.sendF
 app.get('/comissoes.html', paginaAutenticada(['afiliado', 'admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', 'comissoes.html')));
 app.get('/afiliados.html', paginaAutenticada(['afiliado', 'admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', 'afiliados.html')));
 app.get('/detalhes-comissao.html', paginaAutenticada(['afiliado', 'admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', 'detalhes-comissao.html')));
-app.get(['/admin.html', '/admin_operacoes.html', '/cronjob.html', '/gerencia-afiliados.html', '/notificacoes.html'], paginaAutenticada(['admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', path.basename(req.path))));
+app.get(['/admin.html', '/admin_operacoes.html', '/cronjob.html', '/gerencia-afiliados.html', '/gerencia-status-compra.html', '/notificacoes.html'], paginaAutenticada(['admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', path.basename(req.path))));
+app.get('/status_compra.html', paginaAutenticada(['cliente', 'afiliado', 'admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', 'status_compra.html')));
 app.get('/minhas-notificacoes.html', paginaAutenticada(['cliente', 'afiliado', 'admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', 'minhas-notificacoes.html')));
 app.use('/imagens', express.static(path.join(__dirname, 'public', 'imagens')));
 app.use(express.static(path.join(__dirname, 'public')));
@@ -1114,6 +1115,7 @@ app.use('/api/afiliados-governanca', affiliateRegulation.router);
 app.use('/api/afiliados-governanca', require('./affiliate-governance-routes')({ pool, auth, soAdmin }));
 app.use('/api/afiliados-finance', require('./affiliate-finance-routes')({ pool, auth, soAdmin, requireAffiliateRegulation }));
 app.use('/api/vitrine', require('./vitrine-routes')({ pool, auth, soAdmin, lerCatalogoPublico }));
+app.use('/api/status-compra', require('./status-compra-routes')({ pool, auth, soAdmin }));
 
 // CHECKOUT UK (mÃ³dulo novo de homologaÃ§Ã£o; NÃƒO substitui o checkout legado).
 app.use('/api/checkout-uk', require('./checkout-uk-routes')({

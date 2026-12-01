@@ -298,3 +298,12 @@ Aplicada padronização visual inicial nas páginas administrativas e de produto
 ### Atualizacao de validacao - GATILHO LAYOUT - 2026-12-01
 
 A versao atual foi iniciada em `http://localhost:3001` porque `localhost:3000` ja estava ocupado por uma instancia anterior, preservada sem encerramento. `npm.cmd run check` e `git diff --check` passaram. A checagem de links locais das cinco paginas prioritarias nao encontrou destinos ausentes. O navegador confirmou azul institucional, navegacao preta/branca e ausencia de overflow horizontal na pagina de produto em 320, 360, 390, 430, 768, 1024 e 1366 px. As paginas administrativas redirecionaram para login sem sessao; homologacao autenticada permanece pendente.
+## GATILHO STATUS DA COMPRA - PONTO 01 - 2026-12-02
+
+Foi preparado o módulo de acompanhamento de pedidos com backend autenticado, migration 021 aditiva, identificação pública, máquina de estados, eventos, remessas, ocorrências, auditoria e interfaces de comprador/admin. A fonte principal permanece `checkout_uk.pedidos`; o ledger financeiro existente é apenas atualizado para `ENTREGA_CONFIRMADA` na entrega administrativa, sem liberação antecipada. Não houve SQL executado, acesso ao Neon/Render, pagamento, fornecedor ou deploy.
+## GATILHO STATUS DA COMPRA - PONTO 02 - 2026-12-02
+
+Vitrine de recompra preparada dentro de `public/status_compra.html`, sem catálogo paralelo. O frontend reutiliza as APIs públicas existentes, mantém pedidos como prioridade, oculta recompra quando não há produtos elegíveis, suporta categorias e carregamento progressivo, e preserva referência comercial sem transformar histórico em nova atribuição. Nenhum banco, gateway, fornecedor ou publicação externa foi acessado.
+### Registro - GATILHO VITRINE - COMPACTACAO MOBILE DOS CARDS - 2026-12-01
+
+Implementada a compactacao mobile dos cards comerciais da vitrine principal em `public/index.html`: duas colunas, imagem, titulo e preco; categoria e botoes embutidos ficam ocultos no mobile, e o card passa a ser navegavel para o detalhe por clique/teclado. Cards compartilhados de recomendacao e controles da pagina de produto foram preservados. Nenhuma alteracao de banco, migration, catalogo, Neon ou Render foi realizada. Criado `tests/vitrine-mobile-cards.test.js`; homologacao visual permanece pendente.

@@ -112,3 +112,12 @@ Estado: implementação visual parcial, pendente de homologação em localhost e
 ### Atualizacao de validacao - GATILHO LAYOUT - 2026-12-01
 
 A versao atual foi iniciada em `http://localhost:3001` porque `localhost:3000` ja estava ocupado por uma instancia anterior, preservada sem encerramento. `npm.cmd run check` e `git diff --check` passaram. A checagem de links locais das cinco paginas prioritarias nao encontrou destinos ausentes. O navegador confirmou azul institucional, navegacao preta/branca e ausencia de overflow horizontal na pagina de produto em 320, 360, 390, 430, 768, 1024 e 1366 px. As paginas administrativas redirecionaram para login sem sessao; homologacao autenticada permanece pendente.
+## Status da Compra - Ponto 01 - 2026-12-02
+
+Implementação local preparada e não publicada. Criados `status-compra.js`, `status-compra-routes.js`, `public/status_compra.html`, `public/status-compra-uk.js`, `public/gerencia-status-compra.html`, `public/gerencia-status-compra-uk.js`, `database/021_status_compra.sql` e teste específico. O módulo usa `checkout_uk.pedidos` como fonte oficial, protege comprador/admin por backend, mantém pagamento separado da logística, registra auditoria e preserva atribuição histórica. A criação definitiva via `POST /api/checkout-uk/pedido` não chama gateway e exige idempotência. A migration ainda não foi aplicada: o ambiente configurado aponta para Neon e não foi acessado.
+## Status da Compra - Ponto 02 - 2026-12-02
+
+Foi adicionada a área comercial da página do comprador: recompra baseada em pedidos próprios e catálogo atual, além de vitrine espelhada progressiva com categorias reais. Não há nova tabela, migration, catálogo ou recomendação persistida. O Ponto 01 permanece preservado. Testes locais de sintaxe, contratos e regressão devem ser executados antes da homologação visual autenticada.
+### GATILHO VITRINE - COMPACTACAO MOBILE DOS CARDS - 2026-12-01
+
+O catalogo principal possui regra mobile para cards comerciais em duas colunas, sem categoria ou acoes de compra embutidas, com navegacao integral ao detalhe. O desktop, os cards compartilhados e os botoes da pagina de produto permanecem preservados. A quantidade vendida somente e exibida quando ja fornecida pela API publica; nao foi criado dado novo. Nao houve alteracao de banco ou publicacao. Testes de contrato foram adicionados; validacao visual em navegador ainda esta pendente.

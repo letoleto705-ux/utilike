@@ -465,3 +465,36 @@ A versao atual foi iniciada em `http://localhost:3001` porque `localhost:3000` j
 **Render/GitHub:** Ainda não publicados nesta etapa. Commit e push seletivos pendentes de revisão final do diff e dos testes falhos.
 **Pagamentos:** Nenhum pagamento ou compra foi realizado. Regulamento jurídico 017 e estruturas de simulação permaneceram fora do pacote.
 **Situação:** Neon atualizado; publicação bloqueada até corrigir/aceitar formalmente as falhas dos testes de checkout e revisar o conjunto exato de arquivos do commit.
+## Registro - GATILHO STATUS DA COMPRA - PONTO 01 - 2026-12-02
+
+**Solicitação:** Implementar integralmente o acompanhamento de pedidos e a gerência administrativa, integrado ao Checkout, atribuição, notificações e motor financeiro, sem publicação externa.
+**Diagnóstico:** `checkout_uk.pedidos` e `pedido_itens` são a fonte do Checkout; `public.pedidos` permanece legado/financeiro. Não havia linha do tempo, remessas, ocorrências ou telas protegidas para esse fluxo.
+**Implementado:** Migration 021 aditiva; `POST /api/checkout-uk/pedido` transacional e idempotente; rotas autenticadas de consulta do comprador e gestão administrativa; número público UK; máquina de transições; snapshots; eventos, remessas, ocorrências e auditoria; integração de entrega com `afiliado_eventos_entrega` e ledger sem liberar comissão; notificações internas idempotentes por conteúdo; novas páginas e atalhos em Minha Conta/Admin.
+**Arquivos criados:** `database/021_status_compra.sql`, `status-compra.js`, `status-compra-routes.js`, `public/status_compra.html`, `public/status-compra-uk.js`, `public/gerencia-status-compra.html`, `public/gerencia-status-compra-uk.js`, `public/status-account-integration.js`, `tests/status-compra.test.js`.
+**Arquivos modificados:** `server.js`, `checkout-uk-routes.js`, `public/admin.html`, `public/minha-conta.html`, `AGENTS.md`, `agent.md`, `docs/ESTADO_ATUAL_PROJETO.md`.
+**Banco:** Migration preparada, não aplicada. Nenhum pedido, pagamento, comissão, fornecedor ou registro real foi criado/alterado.
+**Testes:** `node --check` nos módulos; `npm.cmd run check`; 3 testes de contrato; `git diff --check` — todos passaram. Homologação HTTP autenticada e visual depende da aplicação controlada em PostgreSQL local.
+**Commit/Push/Deploy:** Não/Não/Não.
+**Situação:** Parcial, implementação preparada para homologação local.
+**Pendências:** Aplicar 021 somente em `utilike_local` após backup verificável e conexão explicitamente local; testar fluxos autenticados, múltiplas remessas, notificações e reconciliação financeira; revisar a publicação no Neon/Render em etapa separada.
+## Registro - GATILHO STATUS DA COMPRA - PONTO 02 - 2026-12-02
+
+**Solicitação:** Acrescentar recompra e vitrine espelhada ao `status_compra.html`, preservando o acompanhamento e sem catálogo paralelo.
+**Implementado:** `status-compra-commercial.js` cria Compre novamente e Continue comprando; recompra usa pedidos autenticados e revalida cada produto no catálogo público; duplicidades são removidas e itens indisponíveis são ocultados; vitrine usa `/api/vitrine/catalogo`, ordem por visita, categorias reais, paginação progressiva e links `produto.html` com contexto comercial atual.
+**Arquivos criados:** `public/status-compra-commercial.js`.
+**Arquivos modificados:** `public/status_compra.html`, `AGENTS.md`, `agent.md`, `docs/ESTADO_ATUAL_PROJETO.md`.
+**Banco:** Nenhuma migration, tabela, consulta privada nova ou gravação foi criada.
+**Preservação:** Ponto 01, APIs de sacola/carrinho/Checkout, sessão, referência comercial e Gerência do Status da Compra permanecem inalterados.
+**Testes:** Validação de sintaxe e testes de contrato/regressão executados após a implementação; homologação visual autenticada depende do ambiente local configurado.
+**Commit/Push/Deploy:** Não/Não/Não.
+**Situação:** Implementação preparada para homologação local.
+### Registro - GATILHO VITRINE - COMPACTACAO MOBILE DOS CARDS - 2026-12-01
+
+**Data:** 2026-12-01
+**Gatilho:** VITRINE
+**Solicitacao:** Compactar cards comerciais somente no mobile, remover categoria e botoes embutidos, tornar o card clicavel para o detalhe e preservar desktop e pagina de produto.
+**Arquivos modificados:** `public/index.html`.
+**Arquivos criados:** `tests/vitrine-mobile-cards.test.js`.
+**Banco:** Nenhuma migration, SQL ou consulta executada.
+**Resultado:** 8 testes focados passaram; `npm.cmd run check` e `git diff --check` passaram. Homologacao visual permanece pendente.
+**Commit/Push:** Nao/Nao.

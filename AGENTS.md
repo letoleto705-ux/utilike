@@ -452,3 +452,26 @@ Implementacao local incremental parcial: cadastro/endereco, login por identifica
 ### Atualizacao de validacao - GATILHO LAYOUT - 2026-12-01
 
 A versao atual foi iniciada em `http://localhost:3001` porque `localhost:3000` ja estava ocupado por uma instancia anterior, preservada sem encerramento. `npm.cmd run check` e `git diff --check` passaram. A checagem de links locais das cinco paginas prioritarias nao encontrou destinos ausentes. O navegador confirmou azul institucional, navegacao preta/branca e ausencia de overflow horizontal na pagina de produto em 320, 360, 390, 430, 768, 1024 e 1366 px. As paginas administrativas redirecionaram para login sem sessao; homologacao autenticada permanece pendente.
+### Registro - GATILHO STATUS DA COMPRA - PONTO 01 - 2026-12-02
+
+Implementação local preparada do acompanhamento de pedidos. Reutiliza `checkout_uk.pedidos` e `pedido_itens`, adiciona migration incremental 021 para status, eventos, remessas, ocorrências e auditoria, além das páginas protegidas `status_compra.html` e `gerencia-status-compra.html`. O Checkout recebeu POST definitivo idempotente sem gateway, com snapshot do comprador e atribuição comercial. A gestão logística não confirma pagamento; entrega registra evento no ledger existente sem habilitar comissão. Testes de sintaxe, `npm.cmd run check`, contrato do módulo e `git diff --check` passaram. Neon, Render, gateway, fornecedores e cobranças não foram acessados; aplicação da migration local aguarda conexão PostgreSQL local explícita, pois `.env` aponta para Neon.
+### Registro - GATILHO STATUS DA COMPRA - PONTO 02 - 2026-12-02
+
+Acrescentada vitrine espelhada à interface do comprador em `status_compra.html`, com Compre novamente e Continue comprando. A recompra consulta pedidos/itens do usuário, revalida disponibilidade e preço atual em `/api/vitrine/produtos/:id`, elimina produtos repetidos e não cria pedidos. A vitrine usa `/api/vitrine/catalogo` com carregamento progressivo, categorias reais, embaralhamento por visita e links para o produto existente. Nenhuma migration ou alteração de catálogo foi criada; Ponto 01 e Gerência do Status da Compra foram preservados.
+### Registro - GATILHO VITRINE - COMPACTACAO MOBILE DOS CARDS - 2026-12-01
+
+**Data:** 2026-12-01
+**Gatilho:** VITRINE
+**Solicitacao do administrador:** Compactar cards comerciais no mobile, remover categoria e botoes embutidos, tornar o card navegavel ao detalhe e preservar desktop e botoes da pagina de produto.
+**Diagnostico realizado:** A vitrine principal possuia acoes comerciais visiveis no card mobile. Os cards compartilhados de recomendacao ja eram links integrais e nao exibiam botoes. A API publica atual nao foi ampliada para quantidade vendida; somente informacao ja fornecida pelo backend continua sendo exibida.
+**Arquivos modificados:** `public/index.html`.
+**Arquivos criados:** `tests/vitrine-mobile-cards.test.js`.
+**Banco de dados:** Nenhuma alteracao, migration ou consulta executada.
+**Alteracoes no frontend:** No breakpoint mobile, cards principais usam duas colunas, imagem, titulo, preco e informacao publica existente; categoria e acoes comerciais sao ocultadas. Foi adicionada navegacao por clique e teclado para `produto.html`, preservando os controles no detalhe. Desktop e cards compartilhados foram preservados.
+**Testes executados:** `node --check` dos scripts envolvidos, testes focados do gatilho, `npm.cmd run check` e `git diff --check`.
+**Resultado dos testes:** 8 testes focados passaram; `npm.cmd run check`, `node --check public/status-compra-commercial.js` e `git diff --check` passaram. Nao houve homologacao visual em navegador nesta sessao.
+**Commit realizado:** Nao
+**Push realizado:** Nao
+**Situacao atual:** Parcial, preparada para homologacao local.
+**Pendencias:** Validar visualmente em Android/Safari/iPhone/tablet e confirmar, com dados reais de homologacao, se a quantidade vendida publica disponivel e confiavel deve ser exibida.
+**Proxima etapa recomendada:** Executar smoke test visual autenticado e anonimo em larguras 320, 390, 768 e desktop, sem alterar Neon ou Render.
