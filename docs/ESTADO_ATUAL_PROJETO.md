@@ -121,3 +121,6 @@ Foi adicionada a área comercial da página do comprador: recompra baseada em pe
 ### GATILHO VITRINE - COMPACTACAO MOBILE DOS CARDS - 2026-12-01
 
 O catalogo principal possui regra mobile para cards comerciais em duas colunas, sem categoria ou acoes de compra embutidas, com navegacao integral ao detalhe. O desktop, os cards compartilhados e os botoes da pagina de produto permanecem preservados. A quantidade vendida somente e exibida quando ja fornecida pela API publica; nao foi criado dado novo. Nao houve alteracao de banco ou publicacao. Testes de contrato foram adicionados; validacao visual em navegador ainda esta pendente.
+### Ambiente local reativado - 2026-12-01
+
+O desenvolvimento local esta ativo em `http://localhost:3000`, utilizando exclusivamente `127.0.0.1:5432/utilike_local` pelo [INICIAR_UTI_LIKE_LOCAL.bat](../INICIAR_UTI_LIKE_LOCAL.bat). O modo seguro recusa conexoes remotas e valida banco, host e porta. A migration 021 do Status da Compra foi aplicada somente no banco local apos backup verificavel. Neon, Render, GitHub, push e deploy permanecem preservados. A continuidade dos gatilhos autorizados deve usar o ambiente local, sem fallback para o `.env` remoto.

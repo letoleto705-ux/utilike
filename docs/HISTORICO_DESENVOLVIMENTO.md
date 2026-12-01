@@ -498,3 +498,14 @@ A versao atual foi iniciada em `http://localhost:3001` porque `localhost:3000` j
 **Banco:** Nenhuma migration, SQL ou consulta executada.
 **Resultado:** 8 testes focados passaram; `npm.cmd run check` e `git diff --check` passaram. Homologacao visual permanece pendente.
 **Commit/Push:** Nao/Nao.
+### Registro - REATIVACAO DO AMBIENTE DE DESENVOLVIMENTO LOCAL - 2026-12-01
+
+**Data:** 2026-12-01
+**Gatilho:** Infraestrutura local, com continuidade de STATUS DA COMPRA e VITRINE.
+**Solicitacao:** Retomar desenvolvimento no PostgreSQL local `utilike_local`, sem usar Neon nos testes e sem alterar Render/producao.
+**Diagnostico:** PostgreSQL local ativo em `127.0.0.1:5432`; iniciador oficial disponivel e credenciais DPAPI presentes. O `.env` remoto foi preservado e nao foi usado.
+**Backup:** `.backups/reativacao-local-20261202/utilike_local-before-021.dump`, 219469 bytes, SHA-256 `F40D1E7587EEBD6AA405ECCF4729B410933CB7ED9FF63B232E4714DA831D0B30`; validado com `pg_restore --list`.
+**Banco:** Migration 021 aplicada somente em `utilike_local`, com estruturas de pedidos, eventos, remessas, ocorrencias e auditoria. Registro local em `public.uti_like_migrations`, checksum `1ff71cebb8a03c709ff8d72b5108fd44e4aaadab790de9e03bee0a71a66fba66`.
+**Testes:** `/api/saude` retornou 200; `index.html` retornou 200; `status_compra.html` sem sessao retornou 302; `npm.cmd run check`, 8 testes focados e `git diff --check` passaram. A verificacao visual mobile confirmou duas colunas e acoes ocultas.
+**Neon/Render:** Nao acessados ou alterados. Push e deploy nao realizados.
+**Situacao:** Ambiente local reativado; desenvolvimento deve continuar exclusivamente em `utilike_local` ate nova autorizacao.

@@ -475,3 +475,23 @@ Acrescentada vitrine espelhada à interface do comprador em `status_compra.html`
 **Situacao atual:** Parcial, preparada para homologacao local.
 **Pendencias:** Validar visualmente em Android/Safari/iPhone/tablet e confirmar, com dados reais de homologacao, se a quantidade vendida publica disponivel e confiavel deve ser exibida.
 **Proxima etapa recomendada:** Executar smoke test visual autenticado e anonimo em larguras 320, 390, 768 e desktop, sem alterar Neon ou Render.
+### Registro - REATIVACAO DO AMBIENTE LOCAL - 2026-12-01
+
+**Data:** 2026-12-01
+**Gatilho:** Infraestrutura local de desenvolvimento, preservando STATUS DA COMPRA e VITRINE.
+**Solicitacao do administrador:** Retomar desenvolvimento e migrations somente no PostgreSQL local `utilike_local`, sem alterar Neon, Render, GitHub ou producao.
+**Diagnostico realizado:** PostgreSQL local estava escutando em `127.0.0.1:5432`; o `.env` do repositorio continua apontando para ambiente remoto, por isso nao foi usado. O iniciador oficial utiliza credenciais DPAPI e injeta uma `DATABASE_URL` local somente no processo do servidor, com `UTI_LIKE_LOCAL_SAFE_MODE=true`.
+**Arquivos analisados:** `INICIAR_UTI_LIKE_LOCAL.bat`, `server.js`, `database/021_status_compra.sql`, configuracao de runtime e estado do Git.
+**Arquivos modificados:** Nenhum arquivo de aplicacao; documentacao atualizada.
+**Arquivos criados:** Backup local `.backups/reativacao-local-20261202/utilike_local-before-021.dump`.
+**Alteracoes no backend:** Servidor local iniciado na porta 3000 pelo iniciador oficial. A migration 021 foi aplicada exclusivamente em `utilike_local` e registrada em `public.uti_like_migrations` com checksum `1ff71cebb8a03c709ff8d72b5108fd44e4aaadab790de9e03bee0a71a66fba66`.
+**Alteracoes no banco de dados:** Criadas as estruturas do Status da Compra em `checkout_uk`: pedidos, eventos, remessas, ocorrencias, auditoria e sequencia. O banco possuia zero pedidos no momento da verificacao; nenhum cadastro ficticio foi criado.
+**Backup:** Custom dump com 219469 bytes, SHA-256 `F40D1E7587EEBD6AA405ECCF4729B410933CB7ED9FF63B232E4714DA831D0B30`; listado com `pg_restore --list`.
+**Testes executados:** `/api/saude`, `index.html`, protecao de `status_compra.html`, `npm.cmd run check`, 8 testes focados, `git diff --check` e verificacao visual Playwright em 390 px.
+**Resultado dos testes:** Health HTTP 200 com banco conectado; vitrine HTTP 200; pagina Status sem sessao retornou 302 para login; testes, check e diff passaram; mobile confirmou duas colunas, categoria/acoes ocultas e card focavel.
+**Neon/Render:** Nao acessados ou alterados. Nenhum push, deploy ou migration remota executado.
+**Commit realizado:** Nao
+**Push realizado:** Nao
+**Situacao atual:** Ambiente local reativado e migration 021 aplicada localmente.
+**Pendencias:** Homologacao autenticada e verificacao adicional de migrations anteriores ausentes permanecem dependentes de escopo especifico; a atualizacao futura do Neon exige backup e autorizacao separada.
+**Proxima etapa recomendada:** Continuar os gatilhos autorizados exclusivamente no `utilike_local`, mantendo o iniciador oficial e sem usar o `.env` remoto para testes.

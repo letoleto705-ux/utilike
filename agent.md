@@ -307,3 +307,6 @@ Vitrine de recompra preparada dentro de `public/status_compra.html`, sem catálo
 ### Registro - GATILHO VITRINE - COMPACTACAO MOBILE DOS CARDS - 2026-12-01
 
 Implementada a compactacao mobile dos cards comerciais da vitrine principal em `public/index.html`: duas colunas, imagem, titulo e preco; categoria e botoes embutidos ficam ocultos no mobile, e o card passa a ser navegavel para o detalhe por clique/teclado. Cards compartilhados de recomendacao e controles da pagina de produto foram preservados. Nenhuma alteracao de banco, migration, catalogo, Neon ou Render foi realizada. Criado `tests/vitrine-mobile-cards.test.js`; homologacao visual permanece pendente.
+### Registro - REATIVACAO DO AMBIENTE LOCAL - 2026-12-01
+
+O PostgreSQL local foi confirmado em `127.0.0.1:5432/utilike_local` e a aplicacao foi iniciada pelo [INICIAR_UTI_LIKE_LOCAL.bat](./INICIAR_UTI_LIKE_LOCAL.bat) em `http://localhost:3000`. O `.env` remoto nao foi utilizado. Foi criado backup custom local antes da escrita e aplicada somente a migration 021 do Status da Compra, com registro de checksum em `public.uti_like_migrations`. Health HTTP, protecao sem sessao, `npm.cmd run check`, 8 testes focados, `git diff --check` e verificacao mobile passaram. Neon, Render, push e deploy permaneceram intocados.
