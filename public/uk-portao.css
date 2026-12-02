@@ -15,9 +15,9 @@
 @media(max-width:760px){.performance-summary{grid-template-columns:1fr}.performance-summary>.performance-total{grid-column:auto}.commission-detail-page>.detail-header{padding:8px 11px}.commission-order-card{grid-template-columns:68px minmax(0,1fr)}.commission-order-card img,.commission-order-placeholder{width:68px;height:68px}.commission-order-value{grid-column:1/-1;text-align:left}.commission-network-row{grid-template-columns:1fr}.commission-network-values{text-align:left}.commission-subtotals{grid-template-columns:1fr}}
 
 /* Login: utiliza o mesmo cabeçalho e os mesmos contrastes das páginas UK. */
-.login-page{background:linear-gradient(180deg,#eff8ff 0,#f8fbff 460px,#f6f9fe 100%);color:#102b50}
+.login-page{background:#fff;color:#102b50;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif}
 .login-page .container{max-width:1220px;margin:auto;padding:0 17px}
-.login-page .uktop{position:sticky;top:0;z-index:30;display:block;width:100%;padding:0;background:linear-gradient(120deg,#061d4e,#0758b9);border-bottom:1px solid #174d91;box-shadow:0 5px 18px #061d4a44}
+.login-page .uktop{position:relative;z-index:30;display:block;width:100%;padding:0;background:linear-gradient(120deg,#061d4e,#0758b9);border-bottom:1px solid #174d91;box-shadow:0 5px 18px #061d4a44}
 .login-page .ukhead{width:100%;min-height:69px;display:flex;align-items:center;justify-content:space-between;gap:16px;min-width:0}
 .login-page .ukbrand{display:inline-flex;align-items:center;gap:9px;min-width:0;flex-shrink:0;color:#fff;font-size:20px;font-weight:900;white-space:nowrap;text-decoration:none}
 .login-page .uklogo{display:flex;align-items:center;justify-content:center;flex:0 0 45px;width:45px;height:43px;border-radius:12px;background:linear-gradient(130deg,#06265e,#0b63c2);color:#fff;overflow:hidden;line-height:1}
@@ -34,7 +34,52 @@
 .login-page button:hover,.login-page button:focus-visible,.login-page .button:hover,.login-page .button:focus-visible{background:#222;color:#fff;border-color:#222}.login-page button:active,.login-page .button:active{background:#000;color:#fff;transform:translateY(1px)}.login-page button:disabled{background:#000;color:#fff;opacity:.55;cursor:not-allowed}
 .login-page button.alt,.login-page button.orange{background:#000;color:#fff;border-color:#000}.login-page .actions{display:flex;flex-wrap:wrap;gap:8px}.login-page .actions button{flex:1 1 180px}
 @media(max-width:760px){.login-page .ukhead{min-height:60px;gap:9px}.login-page .ukbrand{font-size:16px;gap:7px}.login-page .uklogo{width:39px;height:39px;flex-basis:39px;border-radius:11px}.login-page .uklogo-letters{font-size:19px}.login-page .uklogo-letters b{font-size:17px}.login-page .uklinks{gap:4px}.login-page .uklinks a{min-height:40px;padding:7px 8px;font-size:10px}.login-page main{padding:14px 11px 0}.login-page .grid{grid-template-columns:1fr}.login-page .card{padding:16px}.login-page .hero{padding:23px 18px;border-radius:14px}}
-@media(max-width:390px){.login-page .uklinks .uk-secondary-link{display:none}.login-page .ukcart-link{padding:7px 10px}.login-page .hero h1{font-size:1.55rem}.login-page .hero p{font-size:.9rem}.login-page .actions button{flex-basis:100%}}
+@media(max-width:390px){.login-page .ukhead{display:grid;grid-template-columns:minmax(0,1fr);padding-block:8px}.login-page .uklinks{justify-content:flex-start}.login-page .ukcart-link{padding:7px 10px}.login-page .hero h1{font-size:1.55rem}.login-page .hero p{font-size:.9rem}.login-page .actions button{flex-basis:100%}}
 
 /* Gerência de Afiliados: cabeçalho fixo e módulos administrativos encapsulados. */
 .affiliate-admin-page{overflow-x:hidden}.affiliate-admin-page>.affiliate-admin-header{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:14px;min-width:0;padding:10px 5%;background:linear-gradient(120deg,#061d4e,#0758b9);border-bottom:1px solid #174d91;box-shadow:0 5px 18px #061d4a44}.affiliate-admin-brand{display:inline-flex;align-items:center;gap:9px;flex:0 0 auto;color:#fff;text-decoration:none;font-size:1.25rem;font-weight:900;white-space:nowrap}.affiliate-admin-brand .uklogo{display:flex;align-items:center;justify-content:center;width:42px;height:40px;flex:0 0 42px;border-radius:11px;background:linear-gradient(130deg,#06265e,#0b63c2);color:#fff;overflow:hidden}.affiliate-admin-brand .uklogo-letters{display:inline-flex;align-items:baseline;font-size:21px;font-weight:900;letter-spacing:-.6px}.affiliate-admin-brand .uklogo-letters b{color:#ff902f;font-size:19px}.affiliate-admin-header nav{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0;flex:1 1 auto;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;white-space:nowrap;touch-action:pan-x;overscroll-behavior-x:contain;scrollbar-width:thin}.affiliate-admin-header nav a{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;padding:8px 12px;border:1px solid #3b3b3b;border-radius:10px;background:#000;color:#fff;text-decoration:none;font-size:.84rem;font-weight:800;white-space:nowrap}.affiliate-admin-header nav a:hover,.affiliate-admin-header nav a:focus-visible{background:#222;color:#fff;border-color:#fff}.affiliate-admin-page>main{width:min(1220px,94%);margin:24px auto 90px;min-width:0}.affiliate-admin-dashboard{display:grid;gap:16px;min-width:0}.affiliate-admin-tabs{display:flex;align-items:center;gap:8px;min-width:0;overflow-x:auto;overflow-y:hidden;flex-wrap:nowrap;padding:2px 2px 8px;white-space:nowrap;scroll-behavior:smooth;scroll-snap-type:x proximity;touch-action:pan-x;overscroll-behavior-x:contain;scrollbar-width:thin}.affiliate-admin-tabs button{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;min-height:43px;padding:10px 13px;background:#000;color:#fff;border:1px solid #333;border-radius:10px;font-weight:800;white-space:nowrap;scroll-snap-align:start}.affiliate-admin-tabs button:hover,.affiliate-admin-tabs button:focus-visible{background:#222;color:#fff;border-color:#fff}.affiliate-admin-tabs button[aria-selected="true"]{background:#ff821b;color:#102b4d;border-color:#ff821b;box-shadow:0 3px 9px #092b6922}.affiliate-admin-panel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;min-width:0}.affiliate-admin-panel>.full{grid-column:1/-1}.affiliate-admin-panel[hidden]{display:none!important}.affiliate-admin-panel .card{min-width:0}.affiliate-admin-panel .grid{min-width:0}.affiliate-admin-panel input,.affiliate-admin-panel select,.affiliate-admin-panel textarea{min-width:0}@media(max-width:760px){.affiliate-admin-page>.affiliate-admin-header{padding:8px 11px;gap:8px}.affiliate-admin-brand{font-size:1rem;gap:6px}.affiliate-admin-brand .uklogo{width:35px;height:34px;flex-basis:35px;border-radius:9px}.affiliate-admin-brand .uklogo-letters{font-size:17px}.affiliate-admin-brand .uklogo-letters b{font-size:15px}.affiliate-admin-header nav{justify-content:flex-start;gap:5px}.affiliate-admin-header nav a{padding:6px 8px;font-size:.72rem}.affiliate-admin-page>main{width:calc(100% - 22px);margin-top:18px}.affiliate-admin-panel{grid-template-columns:1fr}.affiliate-admin-panel>.full{grid-column:auto}.affiliate-admin-tabs{margin-inline:-2px;padding-inline:2px}.affiliate-admin-tabs button{min-height:42px;padding:10px 12px;font-size:.82rem}.affiliate-admin-panel .card{padding:16px}}
+
+.login-showcase-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  max-height: 560px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+}
+
+.login-showcase-grid .recommend-card {
+  min-width: 0;
+}
+
+.login-showcase-grid .recommend-photo {
+  height: auto;
+  aspect-ratio: 4 / 3;
+}
+
+.login-showcase-grid .recommend-name {
+  block-size: 2.9em;
+  min-height: 0;
+  overflow-wrap: anywhere;
+}
+
+.login-showcase-grid .recommend-price {
+  display: block;
+  margin-top: 6px;
+  color: #087a50;
+  font-size: 1rem;
+  font-weight: 850;
+}
+
+.login-product-sales {
+  display: block;
+  color: #52667d;
+  font-size: .75rem;
+}
+
+@media (max-width: 620px) {
+  .login-showcase-grid {
+    max-height: 48vh;
+  }
+}

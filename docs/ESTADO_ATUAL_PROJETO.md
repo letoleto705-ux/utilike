@@ -163,3 +163,7 @@ Foi preparada a Central administrativa independente com quarto acesso em Campanh
 Foi preparada a migration incremental `database/024_gestao_fretes_cupons.sql`. Ela não foi aplicada. Nenhum SQL estrutural, Neon, Render, pedido real, pagamento real, Mercado Pago, comissão, reprecificação CJ, migration 023 ou deploy foi executado.
 
 Sintaxe dos módulos novos, `npm.cmd run check`, `git diff --check` e seis testes focados passaram. A integração de checkout aceita código e recalcula o preview pela API, mas permanece aguardando migration local aplicada, homologação autenticada, frete legítimo por CEP/configuração e integração definitiva da reserva ao pedido/pagamento.
+
+### Gestão de Fretes e Cupons — cotação autenticada — 2026-12-02
+
+A cotação de descontos em produtos usa preços publicados e carteira autenticada. Frete e total continuam a confirmar enquanto falta uma cotação logística confiável. A finalização com cupom aguarda integração transacional ao pedido e aos eventos de pagamento. A migration 024 continua preparada e depende de autorização específica para aplicação local.

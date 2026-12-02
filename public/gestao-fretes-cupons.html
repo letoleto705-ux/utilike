@@ -4,20 +4,23 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>Gestão de Fretes e Cupons | Uti Like</title>
+  <link rel="stylesheet" href="vitrine-uk.css">
   <link rel="stylesheet" href="layout.css">
   <link rel="stylesheet" href="gestao-fretes-cupons.css">
 </head>
 <body class="layout-admin-page">
-  <header class="layout-header layout-admin-header">
-    <a class="layout-brand" href="index.html">
-      <span class="uklogo" aria-hidden="true"><span class="uklogo-letters">U<b>K</b></span></span>
-      <span>Uti Like<small>Gestão de Fretes e Cupons</small></span>
-    </a>
-    <nav class="layout-nav" aria-label="Navegação administrativa">
-      <a href="admin.html">Administração</a>
-      <a href="campanhas.html">Campanhas</a>
-      <a href="index.html">Vitrine pública</a>
-    </nav>
+  <header class="uktop layout-header layout-admin-header">
+    <div class="container ukhead">
+      <a class="ukbrand layout-brand" href="index.html">
+        <span class="uklogo" aria-hidden="true"><span class="uklogo-letters">U<b>K</b></span></span>
+        <span>Uti Like<small>Gestão de Fretes e Cupons</small></span>
+      </a>
+      <nav class="layout-nav" aria-label="Navegação administrativa">
+        <a href="admin.html">Administração</a>
+        <a href="campanhas.html">Campanhas</a>
+        <a href="index.html">Vitrine pública</a>
+      </nav>
+    </div>
   </header>
   <nav class="coupon-tabs" aria-label="Áreas da gestão">
     <button type="button" class="active" data-tab="fretes">Configuração de fretes</button>
@@ -83,7 +86,7 @@
         <label>Quantidade de compras<input id="quantidadeCompras" type="number" min="1" step="1"></label>
         <label>Dias de inatividade<input id="diasInatividade" type="number" min="1" step="1"></label>
         <label class="span2">Descrição<textarea id="descricao" maxlength="1000"></textarea></label>
-        <label class="span2">Condiciones<textarea id="condicoes" maxlength="1000"></textarea></label>
+        <label class="span2">Condições<textarea id="condicoes" maxlength="1000"></textarea></label>
         <label class="check-label"><input id="acumula" type="checkbox"> Permitir acumulação autorizada</label>
         <label class="check-label"><input id="vigenciaIndeterminada" type="checkbox"> Vigência indeterminada</label>
         <button class="primary span2" type="submit">Salvar campanha</button>

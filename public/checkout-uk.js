@@ -4,6 +4,7 @@
 (()=>{
  const $=id=>document.getElementById(id),money=n=>UK.money(n),params=new URLSearchParams(location.search);
  let quote=null,profile=null,method='pix',loadingPromise=null,checkoutSelection=null;
+ let couponCode='', quoteRevision=0;
  let recPage=0,recMore=true,recBusy=false,recOrder=UK.novaOrdem(),observer=null,recSeen=new Set(),recLoadEpoch=0;
  const fmtQty=items=>items.reduce((n,x)=>n+Number(x.quantidade||0),0);
  function node(tag,cls,txt){return UK.el(tag,cls,txt)}
@@ -50,11 +51,33 @@
  }
  async function updateQty(p,quantity){try{await UK.atualizarSacola(p.produtoId,p.variacaoId,quantity);await reload(true)}catch(e){toast(e.message,true)}}
  async function carregarCotacao(){const items=currentItems();
+  const revision=++quoteRevision, code=couponCode;
   if(!items.length){quote=null;updateAmounts();status('Sacola vazia. Adicione produtos para preparar a compra.');return}
   set('itemCount','(verificando)');
-   try{quote=await UK.api('/api/checkout-uk/cotacao',{method:'POST',body:JSON.stringify({adicionais:items,...referencePayload()})});updateAmounts();
-   status(quote.indisponiveis?quote.indisponiveis+' item(ns) indisponível(is). Eles permanecem na sacola até você remover ou o estoque voltar.':'Produtos atualizados com o catálogo do Neon. O pagamento será liberado após a integração do gateway.');
-  }catch(e){quote=null;updateAmounts();showEmpty('Falha ao consultar os produtos: '+e.message);status(e.message,true)}
+  const payload={adicionais:items,...referencePayload()};
+  try {
+   let result;
+   if(code){
+    try{
+     result=await UK.api('/api/checkout-uk/cotacao-cupom',{method:'POST',body:JSON.stringify({...payload,codigo:code})});
+     if(revision===quoteRevision)set('couponInfo',result.cupom.nome+' aplicado aos produtos elegíveis.');
+    }catch(error){
+     if(revision!==quoteRevision)return;
+     couponCode='';
+     set('couponInfo',error.message);
+    }
+   }
+   if(!result)result=await UK.api('/api/checkout-uk/cotacao',{method:'POST',body:JSON.stringify(payload)});
+   if(revision!==quoteRevision)return;
+   quote=result;
+   updateAmounts();
+   status(quote.indisponiveis?'Confira os itens indisponíveis na sacola.':'Produtos atualizados. O pagamento aguarda integração.');
+  }catch(error){
+   if(revision!==quoteRevision)return;
+   quote=null;
+   updateAmounts();
+   status(error.message,true);
+  }
  }
  async function transferirOrigemLegada(){
   // Compatibilidade com URLs antigas, sem transformar compra direta em compra isolada.
@@ -108,20 +131,15 @@
  function eventos(){document.querySelectorAll('[data-method]').forEach(btn=>btn.addEventListener('click',()=>{method=btn.dataset.method;document.querySelectorAll('[data-method]').forEach(el=>{const active=el===btn;el.classList.toggle('active',active);el.setAttribute('aria-selected',String(active))});set('paymentView',method==='pix'?'Pix selecionado. Pagamento em preparação.':method==='credito'?'Cartão de crédito selecionado. Parcelamento será informado pelo gateway em etapa própria.':'Débito selecionado. Dados de cartão serão coletados pelo provedor seguro.')}));
   const apply=$('applyCoupon'),coupon=$('coupon');
   if(apply&&coupon){
+   $('checkoutWallet').addEventListener('change',event=>{if(event.target.value)coupon.value=event.target.value});
    apply.addEventListener('click',async()=>{
     const code=coupon.value.trim();
     if(!code){set('couponInfo','Informe o código do cupom.');return}
-    try{
-     const result=await UK.api('/api/cupons/validar',{method:'POST',body:JSON.stringify({codigo:code,subtotal:quote?.subtotal||0,freteOriginal:quote?.frete||0})});
-     quote={...(quote||{}),descontoProduto:Number(result.descontoProduto||0),descontoFrete:Number(result.descontoFrete||0),frete:Number(result.freteFinal||0),total:Number(result.total||0),cupom:result.campanha};
-     set('couponInfo',Number(result.descontoFrete||0)>0?'Seu desconto de frete foi aplicado.':Number(result.descontoProduto||0)>0?'Seu desconto sobre produtos foi aplicado.':'Cupom válido.');
-     if($('couponRow')){$('couponRow').hidden=false;$('couponDiscount').textContent='− '+money(Number(result.descontoProduto||0)+Number(result.descontoFrete||0));}
-     if($('shipping'))set('shipping',money(Number(result.freteFinal||0)));
-     if($('shippingQualifier'))set('shippingQualifier',Number(result.descontoFrete||0)>0?'(desconto aplicado)':'');
-     set('total',money(quote.total));set('mobileTotal',money(quote.total));apply.textContent='Aplicado';
-    }catch(error){set('couponInfo',error.message);apply.textContent='Aplicar'}
+    couponCode=code;
+    await carregarCotacao();
    });
   }
+  if($('removeCoupon'))$('removeCoupon').onclick=()=>{couponCode='';coupon.value='';set('couponInfo','Cupom removido.');carregarCotacao()};
   const finish=$('finishBtn'),mobileFinish=$('mobileFinish');if(finish)finish.onclick=()=>status('Pagamento indisponível até integrar o gateway e validar o webhook.');if(mobileFinish)mobileFinish.onclick=()=>status('Pagamento indisponível até integrar o gateway e validar o webhook.');
   $('cep').addEventListener('input',e=>{const s=e.target.value.replace(/\D/g,'').slice(0,8);e.target.value=s.length>5?s.slice(0,5)+'-'+s.slice(5):s});$('uf').addEventListener('input',e=>e.target.value=e.target.value.toUpperCase().replace(/[^A-Z]/g,'').slice(0,2));
   window.addEventListener('uk:sacola-alterada',()=>reload(true));
@@ -130,6 +148,18 @@
  async function init(){await UK.ready;await UK.sincronizarSacola();organizarMobile();initSuggestionScroll();eventos();
   try{await transferirOrigemLegada()}catch(e){status('Não foi possível transferir itens do carrinho: '+e.message,true)}
   await reload(true);await carregarPerfil();updateAmounts();
+  if(UK.auth()){
+   try{
+    const wallet=await UK.api('/api/cupons/carteira');
+    for(const benefit of wallet.itens || []){
+     if(Number(benefit.quantidade_disponivel)>0){
+      const option=node('option','',benefit.nome_comercial);
+      option.value=benefit.codigo;
+      $('checkoutWallet').append(option);
+     }
+    }
+   }catch(error){set('couponInfo',error.message)}
+  }
  }
  init().catch(e=>{showEmpty('Falha ao iniciar: '+e.message);status(e.message,true)});
 })();

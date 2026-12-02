@@ -652,3 +652,13 @@ A versao atual foi iniciada em `http://localhost:3001` porque `localhost:3000` j
 **Commit/Push/Deploy:** não realizados.
 **Situação:** implementação incremental preparada para homologação, não homologada em banco local ou navegador autenticado.
 **Pendências:** aplicar explicitamente a migration 024 em `utilike_local` após backup, homologar administração, resgate, carteira e checkout, conectar frete legítimo por CEP/configuração e concluir consumo/liberação após gateway.
+
+### Registro — Gestão de Fretes e Cupons / cotação autenticada — 2026-12-02
+
+**Solicitação:** continuar a implementação incremental dos 30 pontos do gatilho.
+**Diagnóstico:** a base administrativa, pública e de carteira já existia. Marcadores de conflito impediam a sintaxe de server.js. A validação anterior usava subtotal e frete do navegador; a reserva aceitava pedido informado pelo cliente.
+**Arquivos modificados:** server.js, coupon-routes.js, checkout-uk-routes.js, public/checkout.html, public/checkout-uk.js, tests/gestao-fretes-cupons.test.js e os documentos de continuidade.
+**Implementação:** cotação autenticada de desconto sobre produtos com catálogo, carteira, vigência, limites e elegibilidade. O checkout permite escolher na carteira, aplicar e remover. Resgate e distribuição respeitam estoque global e limite por cliente, e a configuração de fretes aceita atualização. O conteúdo do gatilho foi preservado nos três arquivos conflitantes; o índice do Git ainda registra o conflito.
+**Banco e infraestrutura:** nenhuma migration executada. Sem commit, push ou deploy. O gatilho financeiro e a reprecificação CJ não foram alterados.
+**Testes:** oito testes de cupons, incluindo cálculo e elegibilidade com banco simulado.
+**Situação:** parcial. Homologação com PostgreSQL/migration 024 e navegador, frete por CEP, reserva por pedido, pagamento e propagação comercial nas vitrines permanecem pendentes.

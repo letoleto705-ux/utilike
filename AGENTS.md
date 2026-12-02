@@ -578,3 +578,35 @@ Foi aplicado exclusivamente o padrão visual administrativo compartilhado ao cab
 **Push realizado:** Não
 **Situação atual:** Parcial, aguardando homologação e aplicação explícita da migration 024.
 **Pendências:** homologação autenticada local, frete legítimo por CEP/configuração, consumo/liberação ligada ao pedido e pagamento, e teste visual desktop/mobile.
+
+### Registro — Gestão de Fretes e Cupons / cotação autenticada — 2026-12-02
+
+**Solicitação:** continuar a implementação incremental dos 30 pontos do gatilho.
+**Diagnóstico:** a base administrativa, pública e de carteira já existia. Marcadores de conflito impediam a sintaxe de server.js. A validação anterior usava subtotal e frete do navegador; a reserva aceitava pedido informado pelo cliente.
+**Arquivos modificados:** server.js, coupon-routes.js, checkout-uk-routes.js, public/checkout.html, public/checkout-uk.js, tests/gestao-fretes-cupons.test.js e os documentos de continuidade.
+**Implementação:** cotação autenticada de desconto sobre produtos com catálogo, carteira, vigência, limites e elegibilidade. O checkout permite escolher na carteira, aplicar e remover. Resgate e distribuição respeitam estoque global e limite por cliente, e a configuração de fretes aceita atualização. O conteúdo do gatilho foi preservado nos três arquivos conflitantes; o índice do Git ainda registra o conflito.
+**Banco e infraestrutura:** nenhuma migration executada. Sem commit, push ou deploy. O gatilho financeiro e a reprecificação CJ não foram alterados.
+**Testes:** oito testes de cupons, incluindo cálculo e elegibilidade com banco simulado.
+**Situação:** parcial. Homologação com PostgreSQL/migration 024 e navegador, frete por CEP, reserva por pedido, pagamento e propagação comercial nas vitrines permanecem pendentes.
+
+### Registro — Gestão de Fretes e Cupons / navegação de Campanhas — 2026-12-02
+
+A página Campanhas passou a usar uma única grade responsiva de quatro acessos. Os dois seletores continuam usando o controlador administrativo e seu estado ativo. Edição da Vitrine e Gestão de Fretes e Cupons mantêm os destinos existentes. Foram ajustados public/campanhas.html, public/campanhas-admin.js e public/campanhas.css. Sintaxe, check do projeto, oito testes focados e verificação dos quatro acessos com DOM simulado passaram. A tentativa de validação no Edge headless não produziu resultado verificável. Nenhum SQL, migration, commit, push ou deploy foi realizado.
+
+### Registro — Layout de Gestão de Fretes e Cupons — 2026-12-02
+
+**Solicitação:** padronizar cabeçalho, tipografia, formulários e abas da página Gestão de Fretes e Cupons.
+**Arquivos modificados:** public/gestao-fretes-cupons.html, public/gestao-fretes-cupons.css e este registro.
+**Implementação:** reaproveitados o cabeçalho, a marca UK e a base tipográfica compartilhada. Os três links têm largura uniforme e passam para baixo da marca em telas estreitas. Formulários, cartões e abas receberam ajustes de contraste, espaçamento e dimensionamento responsivo.
+**Verificações:** oito testes focados, check do projeto, diff e comparação dos controles e links com o HTML anterior. A tentativa com Chrome headless não retornou medições verificáveis; validação visual autenticada pendente.
+**Escopo:** alteração visual local. Nenhuma migration, operação de banco, commit, push ou deploy.
+
+### Registro — Ajuste Fino / login e campos de senha — 2026-12-02
+
+**Solicitação:** integrar o controle de visibilidade aos campos de senha e ajustar a vitrine complementar e o layout do login.
+**Diagnóstico:** o controle antigo era um botão fora do campo; o login usava cards próprios com ações comerciais. O formulário de solicitação de recuperação estava desconectado de sua rota, e a redefinição preenchia um seletor antigo do login.
+**Arquivos modificados:** public/login.html, public/login-uk.js, public/uk-portao.css, public/vitrine-visual.js, public/index.html, public/index-autonomo-com-banners-embutidos.html, public/minha-conta.html e este registro.
+**Arquivos criados:** public/password-field.js, public/password-field.css e tests/login-ajuste-fino.test.js.
+**Implementação:** componente acessível em cada campo, inclusive nos campos dinâmicos de Minha Conta. A vitrine complementar usa o card existente e mantém o catálogo, a navegação contextual, a rolagem e a decoração da Central de Edição. Contagem de vendas só aparece quando fornecida no catálogo. Solicitação e redefinição usam as rotas existentes.
+**Verificações:** dez testes focados aprovados, 128 aprovados e dez falhas já registradas na suíte completa, sintaxe, check do projeto e diff. Login e recuperação validados com respostas de API simuladas. Chrome headless não permitiu verificar as larguras e a homologação autenticada em navegador permanece pendente.
+**Escopo:** alteração no frontend, sem banco, migrations, commit, push ou deploy.

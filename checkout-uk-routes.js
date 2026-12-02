@@ -2,6 +2,7 @@
 /* Checkout UK: cotacao do catalogo/Neon + recomendacoes progressivas + rascunho TESTE.
    Não executa cobrança, não chama Mercado Pago, não altera afiliados nem Cronjob. */
 const {Router}=require('express');
+const { quoteProductCoupon } = require('./coupon-routes');
 const {createHash}=require('node:crypto');
 const { MAX_AFFILIATE_LEVELS, resolveAffiliateChain, commissionDistribution } = require('./affiliate-chain');
 const { ensureStatusCompraPedido } = require('./status-compra');
@@ -104,7 +105,15 @@ module.exports=function checkoutUk({pool,auth,lerCatalogoPublico,homologacao=fal
  router.post('/cotacao',wrap(async(req,res)=>{const data=await calcular(req,req.body);res.set('Cache-Control','no-store').json(data)}));
  // Autenticação obrigatória apenas para perfil e registro de rascunho.
  router.use(auth,(req,res,next)=>req.user&&['cliente','admin','afiliado'].includes(req.user.perfil)?next():res.status(401).json({erro:'Entre com uma conta da Uti Like para registrar o pedido.'}));
+ router.post('/cotacao-cupom',wrap(async(req,res)=>{
+  const cotacao = await calcular(req,req.body);
+  if (cotacao.indisponiveis) return res.status(409).json({erro:'Confira os itens indisponíveis antes de aplicar o cupom.'});
+  const beneficio = await quoteProductCoupon(pool, req.user, req.body?.codigo ?? '', cotacao.itens);
+  res.set('Cache-Control','no-store').json({...cotacao,...beneficio,
+    subtotalComDesconto:money(cotacao.subtotal-beneficio.descontoProduto)});
+ }));
  router.post('/pedido',wrap(async(req,res)=>{
+  if(req.body?.cupom || req.body?.codigoCupom)return res.status(409).json({erro:'O registro definitivo do pedido com cupom está em preparação.'});
   const b=req.body||{},uuidId=txt(b.chaveIdempotencia,60),e=b.endereco||{},p=b.contato||{};
   if(!uuid(uuidId))return res.status(400).json({erro:'Identificador de idempotência inválido.'});
   const endereco={destinatario:txt(e.destinatario,100),cep:txt(e.cep,12).replace(/\D/g,''),logradouro:txt(e.logradouro,150),numero:txt(e.numero,20),complemento:txt(e.complemento,120),bairro:txt(e.bairro,100),cidade:txt(e.cidade,100),uf:txt(e.uf,2).toUpperCase()};

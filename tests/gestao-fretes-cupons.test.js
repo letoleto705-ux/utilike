@@ -54,8 +54,8 @@ test('Checkout contém o campo e usa validação backend do cupom', () => {
   const js = read('public/checkout-uk.js');
   assert.match(html, /id="coupon"/);
   assert.match(html, /id="applyCoupon"/);
-  assert.match(js, /\/api\/cupons\/validar/);
-  assert.match(js, /descontoFrete/);
+  assert.match(js, /\/api\/checkout-uk\/cotacao-cupom/);
+  assert.match(js, /descontoProduto/);
   assert.doesNotMatch(html, /Cupom de desconto \(em implantação\)/);
 });
 
@@ -63,11 +63,45 @@ test('Backend protege administração e reserva tipos financeiros conhecidos', (
   const js = read('coupon-routes.js');
   assert.match(js, /\/admin/);
   assert.match(js, /router\.use\('\/fretes\/configurar', auth, soAdmin\)/);
-  assert.match(js, /frete_integral/);
-  assert.match(js, /frete_percentual/);
-  assert.match(js, /frete_valor/);
-  assert.match(js, /frete_reduzido/);
+  assert.match(read('database/024_gestao_fretes_cupons.sql'), /frete_integral/);
+  assert.match(read('database/024_gestao_fretes_cupons.sql'), /frete_percentual/);
+  assert.match(read('database/024_gestao_fretes_cupons.sql'), /frete_valor/);
+  assert.match(read('database/024_gestao_fretes_cupons.sql'), /frete_reduzido/);
   assert.match(js, /produto_percentual/);
   assert.match(js, /produto_valor/);
   assert.match(js, /uk_cupom_reservas/);
+});
+
+const { quoteProductCoupon } = require('../coupon-routes');
+
+const buyer = { perfil: 'cliente', usuario: 'teste' };
+const eligibleLine = { produtoId: 'a', variacaoId: 'azul', categoria: 'Roupas', disponivel: true, totalItem: 39.48 };
+const coupon = {
+  id: 'campanha', nome_comercial: 'Oferta', tipo_beneficio: 'produto_percentual',
+  percentual: 25, compra_minima_cents: 3900, desconto_maximo_cents: 700,
+  publico_beneficiado: 'todos', produtos: [{ id: 'a', variant: 'azul' }], categorias: []
+};
+function mockCoupon(campaign) {
+  return { async query(sql, params) {
+    if (sql.includes('to_regclass')) return {rows: [{ campanhas: 'presente' }]};
+    assert.deepEqual(params, ['OFERTA', 'cliente', 'teste']);
+    assert.match(sql, /u.perfil=\$2 AND u.usuario=\$3/);
+    return { rows: campaign ? [campaign] : [] };
+  } };
+}
+
+test('Cotação calcula em centavos e limita desconto aos produtos e variantes elegíveis', async () => {
+  const result = await quoteProductCoupon(mockCoupon(coupon), buyer, 'OFERTA', [
+    eligibleLine, { ...eligibleLine, variacaoId: 'verde', totalItem: 200 }
+  ]);
+  assert.equal(result.descontoProduto, 7);
+  await assert.rejects(quoteProductCoupon(mockCoupon(coupon), buyer, 'OFERTA', [
+    { ...eligibleLine, totalItem: 20 }, { ...eligibleLine, produtoId: 'b', totalItem: 200 }
+  ]), /valor mínimo/);
+});
+
+test('Cotação exige carteira e recusa frete ainda sem cotação legítima', async () => {
+  await assert.rejects(quoteProductCoupon(mockCoupon(), buyer, 'OFERTA', [eligibleLine]), /carteira/);
+  const freight = { ...coupon, tipo_beneficio: 'frete_integral' };
+  await assert.rejects(quoteProductCoupon(mockCoupon(freight), buyer, 'OFERTA', [eligibleLine]), /frete confirmada/);
 });

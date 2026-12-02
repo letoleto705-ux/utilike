@@ -38,13 +38,6 @@
     form.addEventListener('input', updateButtonPreview);
     return form;
   }
-  function ensureTabs() {
-    const form = $('campaignForm'); if (!form || $('campaignTabs')) return;
-    const tabs = doc.createElement('div'); tabs.id = 'campaignTabs'; tabs.className = 'campaign-tabs'; tabs.setAttribute('role', 'tablist');
-    tabs.innerHTML = '<button type="button" role="tab" aria-selected="true" class="active" data-campaign-tab="public">Campanhas de Clientes</button><button type="button" role="tab" aria-selected="false" data-campaign-tab="affiliate">Campanhas de Afiliados</button><button type="button" class="campaign-vitrine-button">Edição da Vitrine</button>';
-    form.parentElement.insertBefore(tabs, form);
-    tabs.addEventListener('click', (event) => { const button = event.target.closest('[data-campaign-tab]'); if (button) setAudience(button.dataset.campaignTab); if (event.target.closest('.campaign-vitrine-button')) global.location.href = 'edicao-vitrine.html'; });
-  }
   function ensureMoreButton() {
     const section = doc.querySelector('.campaign-list');
     const title = section?.querySelector('h2');
@@ -116,7 +109,7 @@
     if ($('campaignButtonText')) $('campaignButtonText').value = '#ffffff';
     ['campaignLabel', 'campaignMin', 'campaignMax', 'campaignQuantity'].forEach((id) => { const node = $(id); if (node?.parentElement) node.parentElement.hidden = next === 'affiliate'; });
     if ($('campaignAudienceMessage')?.parentElement) $('campaignAudienceMessage').parentElement.hidden = next !== 'affiliate';
-    doc.querySelectorAll('[data-campaign-tab]').forEach((button) => { const selected = button.dataset.campaignTab === next; button.classList.toggle('active', selected); button.setAttribute('aria-selected', String(selected)); });
+    doc.querySelectorAll('[data-campaign-tab]').forEach((button) => { const selected = button.dataset.campaignTab === next; button.classList.toggle('active', selected); button.setAttribute('aria-pressed', String(selected)); });
     const submit = form?.querySelector('button[type="submit"]'); if (submit) submit.textContent = next === 'affiliate' ? 'Adicionar campanha de afiliados' : 'Adicionar campanha de clientes';
     updateButtonPreview(); load();
   }
@@ -151,7 +144,7 @@
     const list = $('campaignItems'); if (!list) return; list.innerHTML = '';
     renderCampaignRows(list);
   }
-  async function load() { ensureFields(); ensureTabs(); ensureMoreButton(); try { campaigns = (await store.remoteAdmin()).filter((item) => item.audience === activeAudience); render(); renderManager(); message('Campanhas sincronizadas com o PostgreSQL local.'); const intro = doc.querySelector('.campaign-intro'); if (intro) intro.textContent = 'Central administrativa compartilhada: clientes e afiliados ficam separados no backend local.'; } catch (error) { campaigns = []; render(); renderManager(); message(error.message, true); } updateButtonPreview(); }
+  async function load() { ensureFields(); ensureMoreButton(); try { campaigns = (await store.remoteAdmin()).filter((item) => item.audience === activeAudience); render(); renderManager(); message('Campanhas sincronizadas com o PostgreSQL local.'); const intro = doc.querySelector('.campaign-intro'); if (intro) intro.textContent = 'Central administrativa compartilhada: clientes e afiliados ficam separados no backend local.'; } catch (error) { campaigns = []; render(); renderManager(); message(error.message, true); } updateButtonPreview(); }
   function boot() {
     const form = ensureFields(); if (!form) return;
     if ($('campaignActive')) $('campaignActive').value = 'false';
@@ -162,6 +155,10 @@
     const campaignAction = async (event) => { const button = event.target.closest('[data-campaign-action]'); if (!button) return; event.preventDefault(); event.stopImmediatePropagation(); const item = campaigns.find((x) => x.id === button.dataset.id); if (!item) return; try { if (button.dataset.campaignAction === 'preview') return preview(item); if (button.dataset.campaignAction === 'edit') { closeManager(); return fill(item); } if (button.dataset.campaignAction === 'toggle') await store.remoteToggle(item.id, !item.active); if (button.dataset.campaignAction === 'delete') { if (!global.confirm('Excluir esta campanha e seus banners cadastrados?')) return; await store.remoteRemove(item.id); } await load(); } catch (error) { message(error.message, true); } };
     $('campaignItems')?.addEventListener('click', campaignAction, true);
     doc.addEventListener('click', (event) => { if (managerModal && event.target.closest('.campaign-manager-modal') && event.target.closest('[data-campaign-action]')) campaignAction(event); }, true);
+    $('campaignTabs')?.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-campaign-tab]');
+      if (button) setAudience(button.dataset.campaignTab);
+    });
     setAudience('public', true);
   }
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', boot, { once: true }); else boot();

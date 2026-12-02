@@ -192,24 +192,30 @@ function createCouponRouter({ pool, auth, soAdmin }) {
     await ensureReady();
     const id = clean(req.params.id, 40);
     const users = Array.isArray(req.body.usuarios) ? req.body.usuarios : [];
+    if (users.length > 100) return res.status(400).json({ erro:'Distribua para até 100 clientes por operação.' });
     if (!users.length) return res.status(400).json({ erro:'Selecione pelo menos um cliente.' });
     const db = await pool.connect();
     try {
       await db.query('BEGIN');
       const c = await db.query('SELECT * FROM public.uk_cupom_campanhas WHERE id=$1 AND excluido_em IS NULL FOR UPDATE',[id]);
-      if (!c.rowCount) return res.status(404).json({ erro:'Campanha não encontrada.' });
+      if (!c.rowCount) throw Object.assign(new Error('Campanha não encontrada.'), { status: 404 });
       let concedidos = 0;
       for (const u of users) {
         const usuario = clean(u?.usuario ?? u, 160);
         if (!usuario) continue;
         const perfil = clean(u?.perfil || 'cliente', 20);
+        const cliente = await db.query('SELECT 1 FROM public.uk_identidades WHERE usuario=$1', [usuario]);
+        if (!cliente.rowCount || !['cliente','afiliado','admin'].includes(perfil)) {
+          throw Object.assign(new Error('Selecione somente compradores cadastrados.'), { status: 400 });
+        }
+        await assertCouponCapacity(db, c.rows[0]);
         const r = await db.query(`INSERT INTO public.uk_cupom_clientes(campanha_id,perfil,usuario,quantidade_disponivel)
           VALUES($1,$2,$3,$4)
           ON CONFLICT(campanha_id,perfil,usuario) DO UPDATE
           SET quantidade_disponivel=public.uk_cupom_clientes.quantidade_disponivel+$4
           WHERE public.uk_cupom_clientes.quantidade_disponivel+public.uk_cupom_clientes.quantidade_reservada+public.uk_cupom_clientes.quantidade_utilizada<$5
           RETURNING id`,
-          [id,perfil,usuario,Math.max(1,c.rows[0].limite_por_cliente),c.rows[0].quantidade_total || 2147483647]);
+          [id,perfil,usuario,1,c.rows[0].limite_por_cliente]);
         if (r.rowCount) concedidos++;
       }
       await db.query(`INSERT INTO public.uk_cupom_historico(campanha_id,acao,detalhes,administrador_usuario)
@@ -225,9 +231,9 @@ function createCouponRouter({ pool, auth, soAdmin }) {
       compra_minima_cents,desconto_maximo_cents,quantidade_total,distribuicao,inicio_em,termino_em,vigencia_indeterminada,
       condicoes
       FROM public.uk_cupom_campanhas
-      WHERE publicacao_status='ativo' AND excluido_em IS NULL
-        AND distribuicao IN ('publica','codigo','coletiva')
-        AND (vigencia_indeterminada OR (inicio_em IS NULL OR inicio_em<=now()) AND (termino_em IS NULL OR termino_em>=now()))
+      WHERE (publicacao_status='ativo' OR (publicacao_status='programado' AND inicio_em<=now())) AND excluido_em IS NULL
+        AND distribuicao = 'publica'
+        AND (inicio_em IS NULL OR inicio_em<=now()) AND (termino_em IS NULL OR termino_em>now())
       ORDER BY criado_em DESC LIMIT 100`);
     res.set('Cache-Control','no-store').json({ itens:r.rows });
   }));
@@ -253,17 +259,18 @@ function createCouponRouter({ pool, auth, soAdmin }) {
       await db.query('BEGIN');
       const c = await db.query(`SELECT * FROM public.uk_cupom_campanhas
         WHERE lower(codigo)=lower($1) AND excluido_em IS NULL
-          AND publicacao_status='ativo' AND distribuicao IN ('publica','codigo','coletiva')
-          AND (vigencia_indeterminada OR (inicio_em IS NULL OR inicio_em<=now()) AND (termino_em IS NULL OR termino_em>=now()))
+          AND (publicacao_status='ativo' OR (publicacao_status='programado' AND inicio_em<=now())) AND distribuicao IN ('publica','codigo')
+          AND (inicio_em IS NULL OR inicio_em<=now()) AND (termino_em IS NULL OR termino_em>now())
         FOR UPDATE`,[codigo]);
-      if (!c.rowCount) return res.status(404).json({ erro:'Cupom inexistente, expirado ou indisponível.' });
+      if (!c.rowCount) throw Object.assign(new Error('Cupom inexistente, expirado ou indisponível.'), { status: 404 });
       const row = c.rows[0];
+      await assertCouponCapacity(db, row);
       const r = await db.query(`INSERT INTO public.uk_cupom_clientes(campanha_id,perfil,usuario,quantidade_disponivel)
         VALUES($1,$2,$3,1) ON CONFLICT(campanha_id,perfil,usuario) DO UPDATE
         SET quantidade_disponivel=public.uk_cupom_clientes.quantidade_disponivel+1
-        WHERE public.uk_cupom_clientes.quantidade_disponivel<=$4
+        WHERE public.uk_cupom_clientes.quantidade_disponivel+public.uk_cupom_clientes.quantidade_reservada+public.uk_cupom_clientes.quantidade_utilizada<$4
         RETURNING id`,[row.id,req.user.perfil,req.user.usuario,row.limite_por_cliente]);
-      if (!r.rowCount) return res.status(409).json({ erro:'Você já atingiu o limite deste cupom.' });
+      if (!r.rowCount) throw Object.assign(new Error('Você já atingiu o limite deste cupom.'), { status: 409 });
       await db.query(`INSERT INTO public.uk_cupom_historico(campanha_id,carteira_id,perfil,usuario,acao,detalhes)
         VALUES($1,$2,$3,$4,'resgate',$5::jsonb)`,[row.id,r.rows[0].id,req.user.perfil,req.user.usuario,JSON.stringify({ codigo })]);
       await db.query('COMMIT');
@@ -271,80 +278,13 @@ function createCouponRouter({ pool, auth, soAdmin }) {
     } catch(error){ await db.query('ROLLBACK').catch(()=>{}); throw error; } finally { db.release(); }
   }));
 
-  router.post('/reservar', auth, wrap(async (req, res) => {
-    await ensureReady();
-    const codigo = clean(req.body.codigo,50).replace(/\s+/g,'').toUpperCase();
-    const pedidoId = clean(req.body.pedidoId,40) || null;
-    const chave = clean(req.body.chaveIdempotencia,40);
-    if (!codigo || !/^[0-9a-f-]{36}$/i.test(chave)) return res.status(400).json({ erro:'Código e chave de idempotência válidos são obrigatórios.' });
-    const db = await pool.connect();
-    try {
-      await db.query('BEGIN');
-      const old = await db.query(`SELECT r.* FROM public.uk_cupom_reservas r
-        JOIN public.uk_cupom_campanhas c ON c.id=r.campanha_id
-        WHERE r.chave_idempotencia=$1 AND lower(c.codigo)=lower($2)`,[chave,codigo]);
-      if (old.rowCount) { await db.query('COMMIT'); return res.json({ ok:true, reserva:old.rows[0], duplicada:true }); }
-      const c = await db.query(`SELECT c.* FROM public.uk_cupom_campanhas c
-        WHERE lower(c.codigo)=lower($1) AND c.publicacao_status='ativo' AND c.excluido_em IS NULL
-          AND (c.vigencia_indeterminada OR (c.inicio_em IS NULL OR c.inicio_em<=now()) AND (c.termino_em IS NULL OR c.termino_em>=now()))
-        FOR UPDATE`,[codigo]);
-      if (!c.rowCount) return res.status(409).json({ erro:'Cupom não está vigente.' });
-      const carteira = await db.query(`SELECT * FROM public.uk_cupom_clientes
-        WHERE campanha_id=$1 AND perfil=$2 AND usuario=$3 FOR UPDATE`,
-        [c.rows[0].id,req.user.perfil,req.user.usuario]);
-      if (!carteira.rowCount || Number(carteira.rows[0].quantidade_disponivel)<1) return res.status(409).json({ erro:'Este benefício não está disponível na sua carteira.' });
-      await db.query(`UPDATE public.uk_cupom_clientes SET quantidade_disponivel=quantidade_disponivel-1,
-        quantidade_reservada=quantidade_reservada+1, atualizado_em=now()
-        WHERE id=$1`,[carteira.rows[0].id]);
-      const reserva = await db.query(`INSERT INTO public.uk_cupom_reservas
-        (campanha_id,carteira_id,pedido_id,chave_idempotencia,quantidade,status,reserva_expira_em)
-        VALUES($1,$2,$3,$4,1,'reservada',now()+interval '30 minutes') RETURNING *`,
-        [c.rows[0].id,carteira.rows[0].id,pedidoId||null,chave]);
-      await db.query(`INSERT INTO public.uk_cupom_utilizacoes
-        (reserva_id,campanha_id,carteira_id,pedido_id,perfil,usuario,status)
-        VALUES($1,$2,$3,$4,$5,$6,'reservada')`,
-        [reserva.rows[0].id,c.rows[0].id,carteira.rows[0].id,pedidoId||null,req.user.perfil,req.user.usuario]);
-      await db.query(`INSERT INTO public.uk_cupom_historico(campanha_id,carteira_id,pedido_id,perfil,usuario,acao,detalhes)
-        VALUES($1,$2,$3,$4,$5,'reservado',$6::jsonb)`,
-        [c.rows[0].id,carteira.rows[0].id,pedidoId||null,req.user.perfil,req.user.usuario,JSON.stringify({ chave,chavePedido:pedidoId })]);
-      await db.query('COMMIT');
-      res.status(201).json({ ok:true, reserva:reserva.rows[0] });
-    } catch(error){ await db.query('ROLLBACK').catch(()=>{}); throw error; } finally { db.release(); }
-  }));
-
-  router.post('/validar', wrap(async (req, res) => {
-    await ensureReady();
-    const codigo = clean(req.body.codigo,50).replace(/\s+/g,'').toUpperCase();
-    const subtotalCents = cents(req.body.subtotal || 0);
-    const freteCents = cents(req.body.freteOriginal || 0);
-    const r = await pool.query(`SELECT * FROM public.uk_cupom_campanhas
-      WHERE lower(codigo)=lower($1) AND publicacao_status='ativo' AND excluido_em IS NULL
-        AND (vigencia_indeterminada OR (inicio_em IS NULL OR inicio_em<=now()) AND (termino_em IS NULL OR termino_em>=now()))`,
-      [codigo]);
-    if (!r.rowCount) return res.status(404).json({ valido:false, erro:'Cupom inexistente ou expirado.' });
-    const c = r.rows[0];
-    if (subtotalCents < Number(c.compra_minima_cents || 0)) return res.status(409).json({ valido:false, erro:`Compra mínima de R$ ${money(c.compra_minima_cents)}.` });
-    let descontoProdutoCents = 0, descontoFreteCents = 0;
-    if (c.tipo_beneficio === 'frete_integral') descontoFreteCents = freteCents;
-    if (c.tipo_beneficio === 'frete_percentual') descontoFreteCents = Math.min(freteCents, Math.round(freteCents * Number(c.percentual || 0) / 100));
-    if (c.tipo_beneficio === 'frete_valor') descontoFreteCents = Math.min(freteCents, Number(c.valor_cents || 0));
-    if (c.tipo_beneficio === 'frete_reduzido') descontoFreteCents = Math.max(0, freteCents - Number(c.valor_cents || 0));
-    if (c.tipo_beneficio === 'produto_percentual') descontoProdutoCents = Math.min(subtotalCents, Math.round(subtotalCents * Number(c.percentual || 0) / 100));
-    if (c.tipo_beneficio === 'produto_valor') descontoProdutoCents = Math.min(subtotalCents, Number(c.valor_cents || 0));
-    if (c.desconto_maximo_cents != null) descontoProdutoCents = Math.min(descontoProdutoCents, Number(c.desconto_maximo_cents));
-    const freteFinalCents = Math.max(0, freteCents - descontoFreteCents);
-    const totalCents = Math.max(0, subtotalCents - descontoProdutoCents + freteFinalCents);
-    res.json({ valido:true, campanha:{id:c.id,nome:c.nome_comercial,codigo:c.codigo,tipo:c.tipo_beneficio,condicoes:c.condicoes},
-      produtoSubtotalCents:subtotalCents,freteOriginalCents:freteCents,descontoProdutoCents,descontoFreteCents,
-      freteFinalCents,totalCents,produtoSubtotal:money(subtotalCents),freteOriginal:money(freteCents),
-      descontoProduto:money(descontoProdutoCents),descontoFrete:money(descontoFreteCents),
-      freteFinal:money(freteFinalCents),total:money(totalCents)});
-  }));
+  router.post('/reservar', auth, (_req, res) => {
+    res.status(409).json({ erro:'A reserva estará disponível na confirmação do pedido com cupom.' });
+  });
 
   router.use('/fretes/configurar', auth, soAdmin);
   router.post('/fretes/configurar', wrap(async (req, res) => {
     await ensureReady();
-    // Placeholder funcional seguro: exige migração e guarda os modos sem reprecificar catálogo.
     const modalidades = Array.isArray(req.body.modalidades) ? req.body.modalidades : [];
     const db = await pool.connect();
     try {
@@ -354,7 +294,9 @@ function createCouponRouter({ pool, auth, soAdmin }) {
         if (!['fornecedor_gratis','incorporado_preco','cobrado_separadamente','calculado_cep','subsidiado_parcial','subsidiado_integral'].includes(modalidade)) throw Object.assign(new Error('Modalidade de frete inválida.'),{status:400});
         await db.query(`INSERT INTO public.uk_frete_modalidades(modalidade,nome,ativo,referencia_cents,subsidio_cents,custo_interno_cents,observacao)
           VALUES($1,$2,$3,$4,$5,$6,$7)
-          ON CONFLICT DO NOTHING`,
+          ON CONFLICT (modalidade) DO UPDATE SET nome=EXCLUDED.nome, ativo=EXCLUDED.ativo,
+            referencia_cents=EXCLUDED.referencia_cents, subsidio_cents=EXCLUDED.subsidio_cents,
+            custo_interno_cents=EXCLUDED.custo_interno_cents, observacao=EXCLUDED.observacao, atualizado_em=now()`,
           [modalidade,clean(m.nome || modalidade,120),m.ativo !== false, cents(m.referencia || 0),
            cents(m.subsidio || 0), m.custoInterno == null ? null : cents(m.custoInterno), clean(m.observacao || '',1000)]);
       }
@@ -372,4 +314,67 @@ function createCouponRouter({ pool, auth, soAdmin }) {
   return router;
 }
 
-module.exports = { createCouponRouter };
+// O chamador mantém o bloqueio da campanha até o fim da transação.
+async function assertCouponCapacity(db, campaign) {
+  if (campaign.limite_por_cliente < 1) {
+    throw Object.assign(new Error('A campanha não permite novas concessões.'), { status: 409 });
+  }
+  if (campaign.quantidade_total == null) return;
+  const result = await db.query(`SELECT COALESCE(sum(quantidade_disponivel+
+    quantidade_reservada+quantidade_utilizada),0) AS concedidos
+    FROM public.uk_cupom_clientes WHERE campanha_id=$1`, [campaign.id]);
+  if (Number(result.rows[0].concedidos) >= campaign.quantidade_total) {
+    throw Object.assign(new Error('Cupom esgotado.'), { status: 409 });
+  }
+}
+
+async function quoteProductCoupon(db, user, code, items) {
+  const schema = await db.query("SELECT to_regclass('public.uk_cupom_campanhas') AS campanhas");
+  if (!schema.rows[0]?.campanhas) {
+    throw Object.assign(new Error('Cupons aguardam configuração no ambiente.'), { status: 503 });
+  }
+  const result = await db.query(`SELECT c.id,c.nome_comercial,c.tipo_beneficio,c.percentual,c.valor_cents,
+    c.compra_minima_cents,c.desconto_maximo_cents,c.orcamento_cents,c.publico_beneficiado,
+    ARRAY(SELECT jsonb_build_object('id',p.produto_id,'variant',p.variacao_id)
+      FROM public.uk_cupom_produtos p WHERE p.campanha_id=c.id) AS produtos,
+    ARRAY(SELECT categoria FROM public.uk_cupom_categorias WHERE campanha_id=c.id) AS categorias
+    FROM public.uk_cupom_campanhas c
+    JOIN public.uk_cupom_clientes u ON u.campanha_id=c.id AND u.perfil=$2 AND u.usuario=$3
+    WHERE lower(c.codigo)=lower($1) AND c.excluido_em IS NULL
+      AND (c.publicacao_status='ativo' OR (c.publicacao_status='programado' AND c.inicio_em<=now()))
+      AND (c.inicio_em IS NULL OR c.inicio_em<=now()) AND (c.termino_em IS NULL OR c.termino_em>now())
+      AND (u.validade_individual_em IS NULL OR u.validade_individual_em>now())
+      AND u.quantidade_disponivel>0
+      AND u.quantidade_reservada+u.quantidade_utilizada<c.limite_utilizacoes_cliente`,
+    [String(code).trim().slice(0,50), user.perfil, user.usuario]);
+  const campaign = result.rows[0];
+  if (!campaign) throw Object.assign(new Error('Cupom indisponível na sua carteira.'), { status: 409 });
+  if (campaign.tipo_beneficio.startsWith('frete_')) {
+    throw Object.assign(new Error('Este cupom precisa de uma cotação de frete confirmada.'), { status: 409 });
+  }
+  if (!['produto_percentual','produto_valor'].includes(campaign.tipo_beneficio) ||
+      campaign.publico_beneficiado !== 'todos' || campaign.orcamento_cents != null) {
+    throw Object.assign(new Error('As condições desta campanha aguardam validação no checkout.'), { status: 409 });
+  }
+  const products = campaign.produtos;
+  const categories = new Set(campaign.categorias.map(c => c.trim().toLowerCase()));
+  const eligible = items.filter(item => item.disponivel && (
+    (!products.length && !categories.size) ||
+    categories.has(item.categoria.trim().toLowerCase()) ||
+    products.some(p => p.id === item.produtoId && (!p.variant || p.variant === item.variacaoId))
+  ));
+  const subtotal = eligible.reduce((sum, item) => sum + Math.round(item.totalItem * 100), 0);
+  if (!subtotal || subtotal < campaign.compra_minima_cents) {
+    throw Object.assign(new Error('Os produtos elegíveis não atingem o valor mínimo do cupom.'), { status: 409 });
+  }
+  const discount = campaign.tipo_beneficio === 'produto_percentual'
+    ? Math.round(subtotal * Number(campaign.percentual) / 100)
+    : Number(campaign.valor_cents);
+  const cents = Math.min(subtotal, discount, campaign.desconto_maximo_cents ?? subtotal);
+  if (!Number.isSafeInteger(cents) || cents <= 0) {
+    throw Object.assign(new Error('Este cupom não oferece desconto para a seleção atual.'), { status: 409 });
+  }
+  return { cupom: { id: campaign.id, nome: campaign.nome_comercial }, descontoProduto: cents / 100 };
+}
+
+module.exports = { createCouponRouter, quoteProductCoupon };
