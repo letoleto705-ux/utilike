@@ -83,3 +83,16 @@
     max-height: 48vh;
   }
 }
+
+#recoveryPanel fieldset {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+#recoveryPanel > button {
+  margin-top: 8px;
+}

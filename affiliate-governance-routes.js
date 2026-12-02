@@ -54,6 +54,16 @@ module.exports = function affiliateGovernanceRoutes({ pool, auth, soAdmin }) {
     res.status(201).json({ ok: true, campanha: result.rows[0] });
   }));
 
+  router.patch('/admin/comissao-extra/:id/desativar', auth, soAdmin, wrap(async (req, res) => {
+    const id=String(req.params.id);
+    if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))return res.status(400).json({ erro:'Identificador inválido.' });
+    const result=await pool.query(`UPDATE public.afiliado_comissao_extra_campanhas
+      SET status='DESATIVADA',atualizado_por=$2,atualizado_em=now()
+      WHERE id=$1 AND status='ATIVA' RETURNING id,status`,[id,user(req.user.usuario)]);
+    if(!result.rowCount)return res.status(409).json({ erro:'Campanha já desativada ou indisponível.' });
+    res.set('Cache-Control','no-store').json({ok:true,campanha:result.rows[0]});
+  }));
+
   router.get('/status', auth, wrap(async (req, res) => {
     if (req.user.perfil === 'admin') return res.json({ perfil: 'admin', status: 'central', nome: 'Administrador (Central)' });
     const row = (await pool.query(`SELECT a.id,a.usuario,a.nome,a.status,a.status_motivo,a.solicitacao_em,a.aprovado_em,

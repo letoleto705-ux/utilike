@@ -2,8 +2,9 @@
 // Módulo independente de VITRINE. Não implementa checkout e não consulta módulos de afiliados.
 const {Router}=require('express');
 const {createHash}=require('node:crypto');
+const catalogVariant=require('./catalog-variant');
 const {getConfig}=require('./precificacao-central');
-const {calculateProduct}=require('./affiliate-pricing');
+const {calculateProduct,roundMoney}=require('./affiliate-pricing');
 const {getActiveExtraCampaign}=require('./affiliate-extra');
 module.exports=function criarVitrine({pool,auth,soAdmin,lerCatalogoPublico}){
  const router=Router();
@@ -167,9 +168,40 @@ module.exports=function criarVitrine({pool,auth,soAdmin,lerCatalogoPublico}){
   return { usuario: r.rows[0].usuario, administracao: false };
  }
  router.get('/afiliado/vitrine',auth,wrap(async(req,res)=>{
-  const acesso=await exigirVitrineAfiliado(req),cfg=await getConfig(pool),extra=await getActiveExtraCampaign(pool).catch(()=>null);
-  const produtos=(await publico()).filter(valido).map(p=>{let financeiro=null;try{if(Number(p.custoFornecedor)>0&&Number.isFinite(Number(p.margemMarkup)))financeiro=calculateProduct({custoFornecedor:Number(p.custoFornecedor),margem:Number(p.margemMarkup),frete:Number(p.freteEstimado??cfg.frete),despesaFixa:cfg.despesaFixa,reserva:cfg.reserva,protecao:cfg.protecao,taxaPagamento:cfg.taxaPagamento,tributos:cfg.tributos},{...cfg,comissaoExtra:extra?Number(extra.percentual_extra):0},{extraAplicavel:Boolean(extra),beneficiarioDiretoElegivel:true})}catch{}const card=produtoPublico(p);return {...card,comissaoDireta:financeiro?.comissaoDireta??null,comissaoExtra:financeiro?.comissaoExtra??0,comissaoExtraAplicavel:Boolean(financeiro?.extraAplicavel),comissaoTotalDireta:financeiro?financeiro.comissaoDireta+financeiro.comissaoExtra:null};});
-  res.set('Cache-Control','no-store').json({afiliadoUsuario:acesso.usuario,administracao:acesso.administracao,comissaoDisponivel:produtos.some(p=>p.comissaoDireta!==null),comissaoExtraAtiva:Boolean(extra),produtos});
+  const acesso=await exigirVitrineAfiliado(req),cfg=await getConfig(pool);
+  const extra=await getActiveExtraCampaign(pool).catch(error=>{
+   if(error.code==='42P01')return null;
+   throw error;
+  });
+  const percentual=Number(extra?.percentual_extra);
+  const campanha=extra&&percentual>0?{percentual,terminoEm:extra.termino_em}:null;
+  const produtos=(await publico()).filter(valido).map(p=>{
+   let direta=null,adicional=0,percentualExtra=null;
+   const custo=Number(p.custoFornecedor),margem=Number(p.margemMarkup);
+   if(custo>0&&p.margemMarkup!=null&&p.margemMarkup!==''&&Number.isFinite(margem)){
+    const product={custoFornecedor:custo,margem,frete:Number(p.freteEstimado??cfg.frete),despesaFixa:cfg.despesaFixa,
+     reserva:cfg.reserva,protecao:cfg.protecao,taxaPagamento:cfg.taxaPagamento,tributos:cfg.tributos};
+    try{
+     direta=calculateProduct(product,cfg).comissaoDireta;
+     if(campanha&&cfg.comissaoDireta+cfg.comissaoIndireta1+cfg.comissaoIndireta2+percentual<=100){
+      const estimativa=calculateProduct(product,{...cfg,comissaoExtra:percentual},{extraAplicavel:true});
+      if(estimativa.central>=0&&estimativa.comissaoExtra>0){
+       adicional=estimativa.comissaoExtra;
+       percentualExtra=percentual;
+      }
+     }
+    }catch(error){
+     // Uma ficha financeira inválida não deve impedir a exibição do catálogo.
+     if(!(error instanceof Error))throw error;
+    }
+   }
+   return {...produtoPublico(p),comissaoDireta:direta,comissaoExtra:adicional,
+    comissaoExtraPercentual:percentualExtra,comissaoExtraAplicavel:percentualExtra!==null,
+    comissaoTotalDireta:direta===null?null:roundMoney(direta+adicional)};
+  });
+  res.set('Cache-Control','no-store').json({afiliadoUsuario:acesso.usuario,administracao:acesso.administracao,
+   comissaoDisponivel:produtos.some(p=>p.comissaoDireta!==null),comissaoExtraAtiva:Boolean(campanha),
+   comissaoExtraTerminoEm:campanha?.terminoEm??null,produtos});
  }));
  router.get('/conta/resumo',auth,wrap(async(req,res)=>{const id=await cliente(req);const result=await q('SELECT usuario,nome,email,telefone,criado_em FROM public.contas WHERE usuario=$1',[req.user.usuario]);const fav=await q('SELECT count(*)::int AS total FROM public.vitrine_favoritos WHERE cliente_id=$1',[id]);res.set('Cache-Control','no-store').json({perfil:result.rows[0],favoritos:fav.rows[0].total,pedidos:{disponivel:false,mensagem:'Integração do histórico de pedidos reservada ao gatilho CHECKOUT.'}})}));
  router.get('/favoritos',auth,wrap(async(req,res)=>{const tables=await q("SELECT to_regclass('public.uk_identidades') AS identidades,to_regclass('public.uk_favoritos') AS favoritos");let r;if(tables.rows[0]?.identidades&&tables.rows[0]?.favoritos){const i=await q('SELECT id FROM public.uk_identidades WHERE usuario=$1',[req.user.usuario]);r=i.rows[0]?await q('SELECT produto_id FROM public.uk_favoritos WHERE identidade_id=$1 ORDER BY criado_em DESC',[i.rows[0].id]):{rows:[]};}else{const id=await cliente(req);r=await q('SELECT produto_id FROM public.vitrine_favoritos WHERE cliente_id=$1 ORDER BY criado_em DESC',[id])}const set=new Set(r.rows.map(x=>x.produto_id));res.json((await publico()).filter(p=>set.has(String(p.id))&&valido(p)))}));
@@ -227,18 +259,21 @@ module.exports=function criarVitrine({pool,auth,soAdmin,lerCatalogoPublico}){
    ?await q('SELECT id,produto_id,variacao_id,quantidade FROM public.uk_carrinho_itens WHERE identidade_id=$1 ORDER BY criado_em,id',[cart.id])
    :await q('SELECT id,produto_id,variacao_id,quantidade FROM checkout_uk.carrinho_itens_guardados WHERE carrinho_id=$1 ORDER BY criado_em,id',[cart.id]);
   const produtos=new Map((await publico()).map(p=>[String(p.id),p]));
-  return rows.rows.map(x=>{const p=produtos.get(x.produto_id);const disp=!!p&&valido(p)&&!(p.estoque!=null&&Number(p.estoque)<=0);
+  return rows.rows.map(x=>{
+   const p=produtos.get(x.produto_id),variant=catalogVariant(p,x.variacao_id || '');
+   const disp=!!p&&valido(p)&&!(p.estoque!=null&&Number(p.estoque)<=0)&&variant.valid&&!variant.soldOut;
    return {id:x.id,produtoId:x.produto_id,variacaoId:x.variacao_id,quantidade:x.quantidade,disponivel:disp,
-    produto:p?{nome:nome(p),imagem:p.imagem||p.image||'',preco:disp?preco(p):null,categoria:p.categoria||p.category||''}:null};});
+    produto:p?{nome:nome(p),imagem:variant.image,preco:disp?variant.price:null,categoria:p.categoria||p.category||''}:null};
+  });
  }
  router.get('/carrinho',auth,wrap(async(req,res)=>{res.set('Cache-Control','no-store').json({itens:await listaCarrinho(req),checkoutHabilitado:false})}));
  router.post('/carrinho/itens',auth,wrap(async(req,res)=>{
   const cart=await idCarrinhoComprador(req),pid=txt(req.body?.produtoId,250),v=txt(req.body?.variacaoId,160),n=Number(req.body?.quantidade??1);
   if(!pid||!Number.isInteger(n)||n<1||n>99)return res.status(400).json({erro:'Produto ou quantidade inválidos.'});
   const p=(await publico()).find(x=>String(x.id)===pid&&valido(x));if(!p)return res.status(404).json({erro:'Produto não encontrado na vitrine.'});
-  const vars=Array.isArray(p.variantes)?p.variantes:[];
-  if(vars.length&&!v)return res.status(400).json({erro:'Selecione a variação do produto antes de guardá-lo.'});
-  if(v&&vars.length&&!vars.some(x=>String(x.id??x.vid??'')===v))return res.status(400).json({erro:'Variação inválida.'});
+  const variant=catalogVariant(p,v);
+  if(variant.required)return res.status(400).json({erro:'Selecione a variação do produto antes de guardá-lo.'});
+  if(!variant.valid)return res.status(400).json({erro:'Variação inválida.'});
   if(cart.modo==='identidade')await q(`INSERT INTO public.uk_carrinho_itens(identidade_id,produto_id,variacao_id,quantidade)
    VALUES($1,$2,$3,$4) ON CONFLICT(identidade_id,produto_id,variacao_id)
    DO UPDATE SET quantidade=LEAST(99,public.uk_carrinho_itens.quantidade+EXCLUDED.quantidade),atualizado_em=now()`,[cart.id,pid,v,n]);

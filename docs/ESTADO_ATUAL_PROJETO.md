@@ -167,3 +167,11 @@ Sintaxe dos módulos novos, `npm.cmd run check`, `git diff --check` e seis teste
 ### Gestão de Fretes e Cupons — cotação autenticada — 2026-12-02
 
 A cotação de descontos em produtos usa preços publicados e carteira autenticada. Frete e total continuam a confirmar enquanto falta uma cotação logística confiável. A finalização com cupom aguarda integração transacional ao pedido e aos eventos de pagamento. A migration 024 continua preparada e depende de autorização específica para aplicação local.
+
+### Registro — Central Financeira e Catraca Digital — 2026-12-02
+
+**Solicitação:** implementar a Central administrativa e a Catraca com fontes reais, sem dados demonstrativos e sem execução de migrations.
+**Diagnóstico:** auditoria somente leitura em utilike_local confirmou pedidos, itens, Status da Compra, contas, afiliados e ledger. Migration 024 não encontrada no banco local. A liquidação via gateway e a conciliação seguem pendentes.
+**Implementação:** acesso administrativo, doze áreas, marco protegido, indicadores e históricos sob demanda, metas e despesas auditadas, CSV e impressão, snapshot previsto de novos pedidos e Catraca com consentimento, deduplicação e separação de ambientes.
+**Arquivos e verificação:** detalhados em docs/RELATORIO_CENTRAL_FINANCEIRA.md. Seis testes focados passaram. Chrome validado a 1366 e 390 px com API simulada, sem rolagem horizontal. Nenhuma movimentação fictícia persistida.
+**Banco e entrega:** migration 026 preparada. Nenhuma migration, cobrança, commit, push ou deploy. Gatilho parcial, aguardando autorização e homologação em PostgreSQL.

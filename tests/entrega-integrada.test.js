@@ -18,9 +18,12 @@ test('carrinho seleciona itens, mantém guardados e possui vitrine espelhada res
  const cart=read('public/carrinho-uk.js');
  assert.match(cart,/uk_checkout_selecao_itens/);
  assert.match(cart,/origem=carrinho/);
- assert.match(cart,/Adicione mais produtos ao seu carrinho/);
- assert.match(cart,/cart-mirror-grid/);
- assert.match(cart,/localTestItem/);
+ const html=read('public/carrinho.html'),checkout=read('public/checkout-uk.js');
+ assert.match(html,/id="cartRecommendations"/);
+ assert.match(html,/\.cart-mirror-grid[^{]*\{[^}]*grid-template-columns:repeat\(4/);
+ assert.match(cart,/selectedItems\(\)\.map\(item=>item\.id\)/);
+ assert.match(checkout,/carrinhoIds:checkoutSelection/);
+ assert.doesNotMatch(cart,/insertBefore\(/);
 });
 
 test('Produto Teste é local, fixo em 100 e não depende da API de catálogo',()=>{

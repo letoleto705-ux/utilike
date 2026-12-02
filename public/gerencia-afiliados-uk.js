@@ -1,5 +1,5 @@
 'use strict';(async()=>{
- const $=id=>document.getElementById(id),money=n=>UK.money(n),status=(m,bad=false)=>{$('feedback').textContent=m;$('feedback').className='status'+(bad?' error':'')};let selectedUser=null,selectedNoticeUser='',allAffiliates=[];
+ const $=id=>document.getElementById(id),money=n=>UK.money(n),status=(m,bad=false)=>{$('feedback').textContent=m;$('feedback').className='status'+(bad?' error':'')};let selectedNoticeUser='',allAffiliates=[];
  const box=(title,text)=>{const e=UK.el('div','entry');e.append(UK.el('strong','',title),UK.el('span','tiny muted',text));return e};
  const matches=(a,query)=>{const q=String(query||'').trim().toLowerCase().replace(/^@/,'');if(!q)return false;return [a.usuario,a.id,a.nome].some(value=>String(value||'').toLowerCase().includes(q))};
  const renderPicker=(query,bodyId,pickerId,onSelect)=>{const body=$(bodyId),picker=$(pickerId);body.replaceChildren();const found=allAffiliates.filter(a=>matches(a,query)).slice(0,50);picker.hidden=!String(query||'').trim()||!found.length;for(const a of found){const row=document.createElement('tr');row.tabIndex=0;row.innerHTML='<td></td><td></td><td></td>';row.children[0].textContent='@'+a.usuario+' · '+a.nome;row.children[1].textContent=a.id;row.children[2].textContent=a.status||'APROVADO';row.onclick=()=>onSelect(a);row.onkeydown=e=>{if(e.key==='Enter')onSelect(a)};body.append(row)}};
@@ -14,12 +14,27 @@
   $('couponActive').checked=!!coupons.ativo;$('couponPercent').value=coupons.percentualMaximo??0;
   $('coupons').replaceChildren();for(const c of (coupons.afiliados||[]))$('coupons').append(box(c.nome||c.usuario,c.codigo||'Sem cupom'));
   $('notices').replaceChildren();for(const n of notices.slice(0,20))$('notices').append(box(n.titulo,n.mensagem));status('Painel de gerência conectado ao servidor.');
-  $('extraPercentual').value=Number(extra.percentualConfigurado||0).toLocaleString('pt-BR',{minimumFractionDigits:2})+'%';$('extraCampaigns').replaceChildren();for(const c of (extra.campanhas||[]))$('extraCampaigns').append(box(c.identificador+' · '+c.status,`${new Date(c.inicio_em).toLocaleString('pt-BR')} até ${new Date(c.termino_em).toLocaleString('pt-BR')} · ${c.percentual_extra}%`));
+  $('extraPercentual').value=Number(extra.percentualConfigurado||0).toLocaleString('pt-BR',{minimumFractionDigits:2})+'%';
+  $('extraCampaigns').replaceChildren();
+  for(const c of (extra.campanhas||[])){
+   const date=value=>new Date(value).toLocaleString('pt-BR',{timeZone:'America/Recife'});
+   const state=c.status!=='ATIVA'?'Desativada':extra.ativa?.id===c.id?'Vigente':Date.parse(c.inicio_em)>Date.now()?'Agendada':'Encerrada';
+   const entry=box(c.identificador+' · '+state,`${date(c.inicio_em)} até ${date(c.termino_em)} · ${Number(c.percentual_extra).toLocaleString('pt-BR')}%`);
+   if(c.status==='ATIVA'&&Date.parse(c.termino_em)>Date.now()){
+    const disable=UK.el('button','alt','Desativar campanha');disable.type='button';
+    disable.onclick=async()=>{
+     if(!confirm('Desativar esta campanha de Comissão Extra?'))return;
+     disable.disabled=true;
+     try{await UK.api('/api/afiliados-governanca/admin/comissao-extra/'+encodeURIComponent(c.id)+'/desativar',{method:'PATCH'});await load();}
+     catch(error){status(error.message,true);disable.disabled=false;}
+    };
+    entry.append(disable);
+   }
+   $('extraCampaigns').append(entry);
+  }
  }
  try{await UK.ready;if(UK.auth()?.user?.perfil!=='admin'){status('Acesso restrito. Entre como administrador.',true);return}
- $('dashboard').hidden=false;await load();$('refresh').onclick=()=>load().catch(e=>status(e.message,true));$('recoverySearch').oninput=e=>renderPicker(e.target.value,'recoveryResults','recoveryPicker',a=>{selectedUser=a.usuario;$('recoverySearch').value='@'+a.usuario;$('recoveryPicker').hidden=true});$('noticeSearch').oninput=e=>renderPicker(e.target.value,'noticeResults','noticePicker',a=>{selectedNoticeUser=a.usuario;$('noticeSearch').value='@'+a.usuario;$('noticeRecipient').value=a.usuario;$('noticePicker').hidden=true});
- $('searchAccount').onsubmit=async e=>{e.preventDefault();const raw=String($('recoverySearch').value||'').trim().toLowerCase().replace(/^@/,'');const match=allAffiliates.find(a=>[a.usuario,a.id].some(v=>String(v||'').toLowerCase()===raw));selectedUser=match?.usuario||raw;$('issueCode').disabled=true;$('issuedCode').hidden=true;try{const d=await UK.api('/api/uk/recovery-status?usuario='+encodeURIComponent(selectedUser));$('maskedAccount').textContent='Nome: '+d.nome+' · E-mail: '+d.email+' · Telefone: '+d.telefone;$('issueCode').disabled=false}catch(err){$('maskedAccount').textContent=err.message}};
- $('issueCode').onclick=async()=>{if(!selectedUser)return;if(!confirm('Confirma que verificou a identidade do titular usando o contato previamente cadastrado?'))return;try{const d=await UK.api('/api/uk/recuperacao/emitir',{method:'POST',body:JSON.stringify({usuario:selectedUser,identidadeConfirmada:true})});$('secretCode').textContent=d.codigo;$('issuedCode').hidden=false;status('Código gerado. Validade: 60 minutos, utilização única.')}catch(err){status(err.message,true)}};
+ $('dashboard').hidden=false;await load();$('refresh').onclick=()=>load().catch(e=>status(e.message,true));$('noticeSearch').oninput=e=>renderPicker(e.target.value,'noticeResults','noticePicker',a=>{selectedNoticeUser=a.usuario;$('noticeSearch').value='@'+a.usuario;$('noticeRecipient').value=a.usuario;$('noticePicker').hidden=true});
  $('couponForm').onsubmit=async e=>{e.preventDefault();try{await UK.api('/api/admin/cupons/config',{method:'PUT',body:JSON.stringify({ativo:$('couponActive').checked,percentualMaximo:Number($('couponPercent').value)})});await load()}catch(err){status(err.message,true)}};
  $('noticeForm').onsubmit=async e=>{e.preventDefault();try{await UK.api('/api/admin/notificacoes',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(e.target).entries()))});e.target.reset();selectedNoticeUser='';$('noticeRecipient').value='';await load()}catch(err){status(err.message,true)}};
  $('extraForm').onsubmit=async e=>{e.preventDefault();try{await UK.api('/api/afiliados-governanca/admin/comissao-extra',{method:'POST',body:JSON.stringify({identificador:$('extraIdentificador').value,inicioEm:new Date($('extraInicio').value).toISOString(),terminoEm:new Date($('extraTermino').value).toISOString(),status:$('extraStatus').value})});e.target.reset();await load()}catch(err){status(err.message,true)}};

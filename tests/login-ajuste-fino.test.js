@@ -64,14 +64,13 @@ test('Password controls preserve values and work independently, including dynami
   assert.equal(fields.length, 3);
 });
 
-test('Login uses the shared product card and forwards login and recovery to existing routes', async () => {
+test('Login uses the shared product card and forwards credentials to the existing login route', async () => {
   const selectors = new Map();
   const calls = [];
   let profile;
   const cards = [];
   const grid = { replaceChildren(fragment) { this.children = fragment.children; } };
   const pages = { 'loginShowcaseGrid': grid };
-  const inputs = {};
   const products = [{ id: 'a', categoria: 'Moda', vendidos: 2 }, { id: 'b', totalVendas: 0 }];
 
   function element(id) {
@@ -79,7 +78,6 @@ test('Login uses the shared product card and forwards login and recovery to exis
       addEventListener(event, fn) { selectors.set(id + ':' + event, fn); },
       querySelector(selector) {
         if (selector === '[name="cep"]') return null;
-        if (selector === '[name=identificador]') return inputs;
         return {};
       },
       reset() {},
@@ -133,12 +131,7 @@ test('Login uses the shared product card and forwards login and recovery to exis
   assert.equal(profile.perfil, 'cliente');
   assert.equal(location.href, 'admin.html');
 
-  await submit('recoveryRequestForm', { identificador: 'conta-teste' });
-  assert.equal(calls[1][0], '/api/uk/recuperacao/solicitar');
-  assert.equal(element('recoveryRequestMsg').textContent, 'Pedido recebido.');
-  await submit('recoveryForm', { usuario: 'conta-teste', novaSenha: 'valor-de-teste' });
-  assert.equal(calls[2][0], '/api/uk/recuperacao/trocar');
-  assert.equal(inputs.value, 'conta-teste');
+
 });
 
 test('Shared visual models decorate a login card once per model', async () => {

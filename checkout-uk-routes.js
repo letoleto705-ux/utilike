@@ -4,9 +4,11 @@
 const {Router}=require('express');
 const { quoteProductCoupon } = require('./coupon-routes');
 const {createHash}=require('node:crypto');
+const catalogVariant=require('./catalog-variant');
+const {marcarPedidoFinanceiro,snapshotFinanceiro}=require('./financeiro-origens');
 const { MAX_AFFILIATE_LEVELS, resolveAffiliateChain, commissionDistribution } = require('./affiliate-chain');
 const { ensureStatusCompraPedido } = require('./status-compra');
-module.exports=function checkoutUk({pool,auth,lerCatalogoPublico,homologacao=false}){
+module.exports=function checkoutUk({pool,auth,lerCatalogoPublico,homologacao=false,financeiroAmbiente=null}){
  const router=Router(),wrap=fn=>(req,res,next)=>Promise.resolve().then(()=>fn(req,res,next)).catch(next);
  const modoHomologacao=homologacao===true;
  const txt=(x,n=250)=>String(x??'').trim().slice(0,n);
@@ -43,7 +45,7 @@ module.exports=function checkoutUk({pool,auth,lerCatalogoPublico,homologacao=fal
    :await pool.query(`SELECT i.id,i.produto_id,i.variacao_id,i.quantidade FROM checkout_uk.carrinho_itens_guardados i JOIN checkout_uk.carrinhos_guardados c ON c.id=i.carrinho_id
     WHERE c.usuario=$1 AND c.perfil=$2 AND i.id=ANY($3::uuid[])`,[req.user.usuario,req.user.perfil,ids]);
   if(r.rows.length!==new Set(ids).size)throw Object.assign(Error('Seu carrinho mudou. Atualize a seleção.'),{status:409});
-  return r.rows.map(x=>({produtoId:x.produto_id,variacaoId:x.variacao_id,quantidade:x.quantidade}));
+  return r.rows.map(x=>({carrinhoItemId:x.id,produtoId:x.produto_id,variacaoId:x.variacao_id||'',quantidade:x.quantidade}));
  }
  async function attribution(req,value,body={}){
   const identidade=req.user?(req.user.perfil==='admin'?'admin:'+req.user.usuario:'pessoa:'+req.user.usuario):null;
@@ -63,29 +65,36 @@ module.exports=function checkoutUk({pool,auth,lerCatalogoPublico,homologacao=fal
   const taxas={taxaComissao:Number(cfg.taxaComissao),taxaPatrocinador:Number(cfg.taxaPatrocinador),taxaAvo:Number(cfg.taxaAvo)};
   return {ref:urlRef||'admin',afiliado:afiliado||'admin',origem:row?.origem||'loja',cadeia:cadeia.slice(0,MAX_AFFILIATE_LEVELS),comissoesDisponiveis:configurada,comissoes:configurada?commissionDistribution(value,taxas,cadeia):null};
  }
- async function calcular(req,b){const raw=inputList(b);const ids=Array.isArray(b?.carrinhoIds)?[...new Set(b.carrinhoIds.map(String))]:[];
-  if(ids.length){if(ids.length>4000)throw Object.assign(Error('Seleção muito grande.'),{status:413});raw.push(...await getCartRows(req,ids))}
+ async function checkoutItems(req,body){
+  if(!Object.hasOwn(body||{},'carrinhoIds'))return inputList(body);
+  if(!Array.isArray(body.carrinhoIds))throw Object.assign(Error('Seleção do carrinho inválida.'),{status:400});
+  const ids=[...new Set(body.carrinhoIds.map(String))];
+  if(ids.length>4000)throw Object.assign(Error('Seleção muito grande.'),{status:413});
+  return ids.length ? getCartRows(req,ids) : [];
+ }
+ const authForCart=(req,res,next)=>Object.hasOwn(req.body||{},'carrinhoIds')?auth(req,res,next):next();
+ async function calcular(req,b,snapshots){const raw=await checkoutItems(req,b);
   if(!raw.length)throw Object.assign(Error('Sacola vazia. Adicione produtos antes de continuar.'),{status:400});
   const map=new Map((await publicList()).map(p=>[key(p),p]));const combined=new Map();
   for(const row of raw){const key=JSON.stringify([row.produtoId,row.variacaoId]);if(combined.has(key)){combined.get(key).quantidade+=row.quantidade;if(combined.get(key).quantidade>99)throw Object.assign(Error('Quantidade total por variação acima de 99.'),{status:400})}else combined.set(key,{...row})}
   const itens=[];for(const x of combined.values()){
-   const p=map.get(x.produtoId),v=Array.isArray(p?.variantes)?p.variantes:[];
-   const sel=v.find(y=>String(y.id??y.vid??'')===x.variacaoId);
-   const variantOk=(!v.length&&!x.variacaoId)||(v.length&&!!sel)||(!v.length&&!!p?.cjVariantId&&String(p.cjVariantId)===x.variacaoId);
-   const reason=!p?'Produto não encontrado no catálogo público.':!active(p)?'Produto sem preço válido.':!stock(p)?'Produto esgotado no fornecedor ou na loja.':v.length&&!x.variacaoId?'Selecione uma variação na página do produto.':!variantOk?'Variação indisponível.':'';
-   let unit=reason?null:price(p);if(!reason&&sel){const alt=Number(sel.precoPor??sel.preco??sel.price);if(Number.isFinite(alt)&&alt>0)unit=alt}
+   const p=map.get(x.produtoId),variant=catalogVariant(p,x.variacaoId);
+   const reason=!p?'Produto não encontrado no catálogo público.':!active(p)?'Produto sem preço válido.':!stock(p)?'Produto esgotado no fornecedor ou na loja.':variant.required?'Selecione uma variação na página do produto.':!variant.valid||variant.soldOut?'Variação indisponível.':'';
+   const unit=variant.price;
    const available=!reason&&Number.isFinite(unit)&&unit>0;
    itens.push({produtoId:x.produtoId,variacaoId:x.variacaoId,quantidade:x.quantidade,
-    nome:p?txt(p.nome||p.name||'Produto Uti Like',250):'Produto não disponível',imagem:p?txt(p.imagem||p.image||'',500):'',categoria:p?txt(p.categoria||p.category||'Outros',120):'',
+    ...(x.carrinhoItemId?{carrinhoItemId:x.carrinhoItemId}:{}),
+    nome:p?txt(p.nome||p.name||'Produto Uti Like',250):'Produto não disponível',imagem:txt(variant.image,500),categoria:p?txt(p.categoria||p.category||'Outros',120):'',
     disponivel:available,indisponivelMotivo:reason||'',precoUnitario:available?money(unit):null,totalItem:available?money(unit*x.quantidade):null});
+   if(snapshots&&available)snapshots.push(snapshotFinanceiro(p,itens.at(-1)));
   }
   for(const item of itens){const p=map.get(item.produtoId);item.descricao=p?txt(p.descricao_ptbr||p.descricao||p.desc||'',600):''}
   const subtotal=money(itens.reduce((sum,x)=>sum+Number(x.totalItem||0),0));
   return {itens,subtotal,desconto:0,frete:null,total:null,moeda:'BRL',pendencias:['frete','pagamento'],indisponiveis:itens.filter(x=>!x.disponivel).length,atribuicao:await attribution(req,subtotal,b)};
  }
  // Mini-vitrine de sugestões com mistura variável das categorias realmente presentes na sacola.
- router.post('/sugestoes',wrap(async(req,res)=>{
-  const raw=inputList(req.body);const catalogo=await publicList(),list=catalogo.filter(p=>active(p)&&stock(p));
+ router.post('/sugestoes',authForCart,wrap(async(req,res)=>{
+  const raw=await checkoutItems(req,req.body);const catalogo=await publicList(),list=catalogo.filter(p=>active(p)&&stock(p));
   const index=new Map(catalogo.map(p=>[key(p),p]));
   const groups=[...new Set(raw.filter(x=>index.has(x.produtoId)).map(x=>group(index.get(x.produtoId)?.categoria||index.get(x.produtoId)?.category)).filter(Boolean))];
   const selected=groups.length?list.filter(p=>groups.includes(group(p.categoria||p.category))):list;
@@ -102,7 +111,7 @@ module.exports=function checkoutUk({pool,auth,lerCatalogoPublico,homologacao=fal
   res.set('Cache-Control','no-store').json({itens,pagina,limite,total:mixed.length,temMais:inicio+itens.length<mixed.length,categorias:groups});
  }));
  // Cotação pública usa apenas IDs, quantidades e variações; preço SEMPRE do catálogo publicado.
- router.post('/cotacao',wrap(async(req,res)=>{const data=await calcular(req,req.body);res.set('Cache-Control','no-store').json(data)}));
+ router.post('/cotacao',authForCart,wrap(async(req,res)=>{const data=await calcular(req,req.body);res.set('Cache-Control','no-store').json(data)}));
  // Autenticação obrigatória apenas para perfil e registro de rascunho.
  router.use(auth,(req,res,next)=>req.user&&['cliente','admin','afiliado'].includes(req.user.perfil)?next():res.status(401).json({erro:'Entre com uma conta da Uti Like para registrar o pedido.'}));
  router.post('/cotacao-cupom',wrap(async(req,res)=>{
@@ -120,12 +129,15 @@ module.exports=function checkoutUk({pool,auth,lerCatalogoPublico,homologacao=fal
   const contato={nome:txt(p.nome||endereco.destinatario,120),email:txt(p.email,190),telefone:txt(p.telefone,40)};
   if(!/^\d{8}$/.test(endereco.cep)||!/^[A-Z]{2}$/.test(endereco.uf)||[endereco.destinatario,endereco.logradouro,endereco.numero,endereco.bairro,endereco.cidade].some(x=>!x||/[<>]/.test(x)))return res.status(400).json({erro:'Confira o endereço de entrega.'});
   if(!contato.nome||!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(contato.email)||contato.telefone.replace(/\D/g,'').length<10)return res.status(400).json({erro:'Informe nome, e-mail válido e telefone para o pedido.'});
-  const cotacao=await calcular(req,b);if(cotacao.indisponiveis||cotacao.itens.some(x=>!x.disponivel))return res.status(409).json({erro:'Há itens indisponíveis ou variações inválidas na sacola.'});
+  const protegerOrigem=financeiroAmbiente&&req.user.perfil!=='admin';
+  const snapshots=protegerOrigem?[]:null;
+  const cotacao=await calcular(req,b,snapshots);if(cotacao.indisponiveis||cotacao.itens.some(x=>!x.disponivel))return res.status(409).json({erro:'Há itens indisponíveis ou variações inválidas na sacola.'});
   const db=await pool.connect();try{await db.query('BEGIN');const old=await db.query('SELECT id FROM checkout_uk.pedidos WHERE chave_idempotencia=$1 AND usuario=$2 AND perfil=$3',[uuidId,req.user.usuario,req.user.perfil]);if(old.rowCount){const status=await db.query('SELECT numero_publico FROM checkout_uk.status_compra_pedidos WHERE pedido_id=$1',[old.rows[0].id]);await db.query('COMMIT');return res.json({id:old.rows[0].id,numeroPublico:status.rows[0]?.numero_publico||null,status:'aguardando_pagamento',cobranca:false,duplicada:true,atribuicao:cotacao.atribuicao});}
    await db.query(`INSERT INTO checkout_uk.compradores_dados(perfil,usuario,nome,email,telefone) VALUES($1,$2,$3,$4,$5) ON CONFLICT(perfil,usuario) DO UPDATE SET nome=EXCLUDED.nome,email=EXCLUDED.email,telefone=EXCLUDED.telefone,atualizado_em=now()`,[req.user.perfil,req.user.usuario,contato.nome,contato.email,contato.telefone]);
    const inserted=await db.query(`INSERT INTO checkout_uk.pedidos(chave_idempotencia,usuario,perfil,nome_comprador,email_comprador,telefone_comprador,endereco_entrega,subtotal,status,frete,total,indicador_afiliado,referencia_central) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8,'aguardando_pagamento',NULL,NULL,$9,$10) RETURNING id,criado_em`,[uuidId,req.user.usuario,req.user.perfil,contato.nome,contato.email,contato.telefone,JSON.stringify(endereco),cotacao.subtotal,cotacao.atribuicao.afiliado,cotacao.atribuicao.ref]);
    for(const i of cotacao.itens)await db.query(`INSERT INTO checkout_uk.pedido_itens(pedido_id,produto_id,variacao_id,titulo_snapshot,imagem_snapshot,quantidade,preco_unitario,total_item) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[inserted.rows[0].id,i.produtoId,i.variacaoId,i.nome,i.imagem,i.quantidade,i.precoUnitario,i.totalItem]);
    if(cotacao.atribuicao.afiliado&&cotacao.atribuicao.afiliado!=='admin')await db.query(`INSERT INTO checkout_uk.uk_pedido_atribuicoes(pedido_id,afiliado_usuario) VALUES($1,$2) ON CONFLICT DO NOTHING`,[inserted.rows[0].id,cotacao.atribuicao.afiliado]);
+   if(protegerOrigem)await marcarPedidoFinanceiro(db,financeiroAmbiente,inserted.rows[0].id,snapshots);
    const status=await ensureStatusCompraPedido(db,inserted.rows[0].id,{criadoPor:req.user.usuario,comprador:{identidadeId:req.user.usuario,nome:contato.nome,email:contato.email,telefone:contato.telefone,endereco},atribuicao:cotacao.atribuicao});
    await db.query(`INSERT INTO public.uk_notificacoes(identidade_id,tipo,titulo,corpo,destino) SELECT id,'pedido','Pedido registrado', $2, $3 FROM public.uk_identidades WHERE usuario=$1 ON CONFLICT DO NOTHING`,[req.user.usuario,`Seu pedido ${status.numero_publico} foi registrado e aguarda confirmação do pagamento.`,`status_compra.html?pedido=${encodeURIComponent(status.numero_publico)}`]).catch(()=>{});
    await db.query('COMMIT');return res.status(201).json({id:inserted.rows[0].id,numeroPublico:status.numero_publico,status:'aguardando_pagamento',cobranca:false,atribuicao:cotacao.atribuicao});

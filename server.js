@@ -154,7 +154,7 @@ const cpfValido = valor => {
 };
 const RE_TEL = /^\d{10,13}$/;
 const paraWhatsApp = t => { const d = soDigitos(t); return d.length === 10 || d.length === 11 ? '55' + d : d; };
-const gerarToken = (usuario, perfil, trocar = false) => jwt.sign({ usuario, perfil, trocar }, JWT_SECRET, { expiresIn: trocar ? '1h' : '7d' });
+const gerarToken = (usuario, perfil, trocar = false, sessaoEmitidaEm = Date.now()) => jwt.sign({ usuario, perfil, trocar, sessaoEmitidaEm }, JWT_SECRET, { expiresIn: trocar ? '1h' : '7d' });
 const dadosUsuario = (row, perfil) => ({ usuario: row.usuario, nome: row.nome, email: row.email, cpf: row.cpf, pix: row.pix, telefone: row.telefone || '', perfil });
 const wrap = fn => (req, res, next) => fn(req, res, next).catch(next);
 const sessoesRevogadas = new Map();
@@ -167,6 +167,17 @@ function sessaoRevogada(token) {
   if (!expira) return false;
   if (expira <= Date.now()) { sessoesRevogadas.delete(chave); return false; }
   return true;
+}
+
+async function sessaoAnteriorARedefinicao(req, user) {
+  if (user.perfil === 'admin' || !user.usuario) return false;
+  const key = 'uk_sessoes_redefinidas:' + user.usuario;
+  if (req.ukRedefinicao?.key !== key) {
+    const result = await q('SELECT valor FROM config WHERE chave=$1', [key]);
+    req.ukRedefinicao = { key, quando: Number(result.rows[0]?.valor || 0) };
+  }
+  const emitida = user.sessaoEmitidaEm ?? Number(user.iat) * 1000;
+  return req.ukRedefinicao.quando > 0 && emitida <= req.ukRedefinicao.quando;
 }
 
 async function lerConfig(chave, padrao) {
@@ -468,8 +479,10 @@ function atribuirCookieLogin(req,res,token){cookieUK(req,res,'uk_sessao',token)}
 // A autorizaÃ§Ã£o real de aÃ§Ãµes privadas ainda passa pelo middleware auth.
 app.use('/api/uk',(req,res,next)=>{
  const t=lerCookieUK(req,'uk_sessao');if(!t)return next();
- try{if(sessaoRevogada(t))return next();req.user=jwt.verify(t,JWT_SECRET);if(req.user.trocar)req.user=null}catch{req.user=null}
- next();
+ let user;
+ try{if(sessaoRevogada(t))return next();user=jwt.verify(t,JWT_SECRET)}catch{return next()}
+ if(user.trocar)return next();
+ sessaoAnteriorARedefinicao(req,user).then(revoked=>{if(!revoked)req.user=user;next()}).catch(next);
 });
 
 function paginaAutenticada(perfis) {
@@ -489,7 +502,8 @@ function paginaAutenticada(perfis) {
     const sql = user.perfil === 'afiliado'
       ? `SELECT 1 FROM ${tabela} WHERE usuario=$1 AND upper(status) IN ('APROVADO','ATIVO')`
       : `SELECT 1 FROM ${tabela} WHERE usuario=$1`;
-    q(sql, [norm(user.usuario)]).then(result => {
+    Promise.all([q(sql, [norm(user.usuario)]), sessaoAnteriorARedefinicao(req,user)]).then(([result,revoked]) => {
+      if (revoked) return res.redirect('/login.html?retorno=' + encodeURIComponent(path.basename(req.path, '.html')));
       if (!result.rowCount) return res.status(403).send('Acesso não autorizado.');
       next();
     }).catch(next);
@@ -503,7 +517,7 @@ app.get('/edicao-vitrine.html', paginaAutenticada(['admin']), (req, res) => res.
 app.get('/comissoes.html', paginaAutenticada(['afiliado', 'admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', 'comissoes.html')));
 app.get('/afiliados.html', paginaAutenticada(['afiliado', 'admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', 'afiliados.html')));
 app.get('/detalhes-comissao.html', paginaAutenticada(['afiliado', 'admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', 'detalhes-comissao.html')));
-app.get(['/admin.html', '/admin_operacoes.html', '/cronjob.html', '/calculadora.html', '/gerencia-afiliados.html', '/gerencia-status-compra.html', '/notificacoes.html'], paginaAutenticada(['admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', path.basename(req.path))));
+app.get(['/admin.html', '/financeiro.html', '/admin_operacoes.html', '/cronjob.html', '/calculadora.html', '/gerencia-afiliados.html', '/gerencia-status-compra.html', '/notificacoes.html'], paginaAutenticada(['admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', path.basename(req.path))));
 app.get('/status_compra.html', paginaAutenticada(['cliente', 'afiliado', 'admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', 'status_compra.html')));
 app.get('/minhas-notificacoes.html', paginaAutenticada(['cliente', 'afiliado', 'admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', 'minhas-notificacoes.html')));
 app.use('/imagens', express.static(path.join(__dirname, 'public', 'imagens')));
@@ -538,8 +552,9 @@ function auth(req, res, next) {
   const consultaConta = req.user.perfil === 'afiliado'
     ? 'SELECT 1 FROM afiliados WHERE usuario = $1'
     : 'SELECT 1 FROM contas WHERE usuario = $1';
-  q(consultaConta, [norm(req.user.usuario)])
-    .then(({ rows }) => {
+  Promise.all([q(consultaConta, [norm(req.user.usuario)]), sessaoAnteriorARedefinicao(req,req.user)])
+    .then(([{ rows },revoked]) => {
+      if (revoked) return res.status(401).json({ erro: 'Sessão encerrada. Faça login novamente.' });
       if (!rows.length) return res.status(401).json({ erro: 'Conta removida. FaÃ§a login novamente.' });
       next();
     })
@@ -590,6 +605,10 @@ function exigirUmaLinhaPersistida(resultado, tabela) {
   }
 }
 
+const financeiroAmbiente = bancoLocal ? 'homologacao' : 'oficial';
+const financeiroAtivo = bancoLocal ? LOCAL_SAFE_MODE : process.env.UTI_LIKE_FINANCEIRO_OFICIAL === 'true';
+const {marcarCadastroFinanceiro}=require('./financeiro-origens');
+
 app.post('/api/registrar', limitarTentativas, wrap(async (req, res) => {
   const usuario = normUsuario(req.body.usuario);
   const nome = txt(req.body.nome, 100), email = txt(req.body.email, 120);
@@ -636,6 +655,7 @@ app.post('/api/registrar', limitarTentativas, wrap(async (req, res) => {
     const contaInserida = await client.query('INSERT INTO contas (usuario, nome, email, cpf, pix, telefone, senha_hash) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING usuario',
       [usuario, nome, email, cpf, pixConta, telefone, senhaHash]);
     exigirUmaLinhaPersistida(contaInserida, 'contas');
+    await marcarCadastroFinanceiro(client,financeiroAtivo?financeiroAmbiente:null,'cliente');
     await sincronizarIdentidadeCadastro(client, { usuario, nome, email, telefone, endereco });
 
     if (perfil === 'afiliado') {
@@ -661,6 +681,7 @@ app.post('/api/registrar', limitarTentativas, wrap(async (req, res) => {
                           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'EM_ANALISE',now(),$10,now(),'afiliados-v1',now()) RETURNING usuario`,
         [id, usuario, nome, email, cpf, pix, telefone, senhaHash, patrocinadorId, patrocinadorUsuario ? 'referencia_validada' : 'central']);
       exigirUmaLinhaPersistida(afiliadoInserido, 'afiliados');
+    await marcarCadastroFinanceiro(client,financeiroAtivo?financeiroAmbiente:null,'afiliado');
       await client.query(`INSERT INTO afiliado_termos_aceites(afiliado_id,usuario,versao,evidencia) VALUES($1,$2,$3,$4) ON CONFLICT(afiliado_id,versao) DO NOTHING`, [id, usuario, 'afiliados-v1', 'aceite registrado no cadastro']);
       await client.query(`INSERT INTO public.afiliado_regulamento_aceites(afiliado_id,regulamento_id,numero_versao,conteudo_sha256,mecanismo,ip,user_agent,checkbox_selecionado) VALUES($1,$2,$3,$4,'cadastro_pre_afiliacao',$5,$6,true) ON CONFLICT(afiliado_id,regulamento_id) DO NOTHING`, [id, regulamentoAceito.id, regulamentoAceito.numero_versao, regulamentoAceito.conteudo_sha256, req.ip || null, txt(req.get('user-agent'), 1000)]);
       await client.query('COMMIT');
@@ -695,8 +716,8 @@ app.post('/api/login', limitarTentativas, wrap(async (req, res) => {
     const tokenAdmin=gerarToken(usuario,'admin');atribuirCookieLogin(req,res,tokenAdmin);return res.json({ token: tokenAdmin, user: { usuario: 'admin', nome: 'Administrador (Central)', perfil: 'admin' } });
   }
 
-  const r = await q(`SELECT a.*, 'afiliado' AS origem FROM afiliados a WHERE a.usuario=$1 OR lower(a.email)=lower($2) OR regexp_replace(COALESCE(a.cpf,''),'\\D','','g')=regexp_replace($2,'\\D','','g') OR regexp_replace(COALESCE(a.telefone,''),'\\D','','g')=regexp_replace($2,'\\D','','g')
-    UNION ALL SELECT c.*, 'cliente' AS origem FROM contas c WHERE c.usuario=$1 OR lower(c.email)=lower($2) OR regexp_replace(COALESCE(c.cpf,''),'\\D','','g')=regexp_replace($2,'\\D','','g') OR regexp_replace(COALESCE(c.telefone,''),'\\D','','g')=regexp_replace($2,'\\D','','g')`, [usuario, identificador]);
+  const r = await q(`SELECT a.*, 'afiliado' AS origem, floor(extract(epoch FROM statement_timestamp())*1000)::bigint AS sessao_emitida_em FROM afiliados a WHERE a.usuario=$1 OR lower(a.email)=lower($2) OR regexp_replace(COALESCE(a.cpf,''),'\\D','','g')=regexp_replace($2,'\\D','','g') OR regexp_replace(COALESCE(a.telefone,''),'\\D','','g')=regexp_replace($2,'\\D','','g')
+    UNION ALL SELECT c.*, 'cliente' AS origem, floor(extract(epoch FROM statement_timestamp())*1000)::bigint AS sessao_emitida_em FROM contas c WHERE c.usuario=$1 OR lower(c.email)=lower($2) OR regexp_replace(COALESCE(c.cpf,''),'\\D','','g')=regexp_replace($2,'\\D','','g') OR regexp_replace(COALESCE(c.telefone,''),'\\D','','g')=regexp_replace($2,'\\D','','g')`, [usuario, identificador]);
   const row = r.rows.find(x => x.origem === 'afiliado' && ['APROVADO','ATIVO'].includes(String(x.status||'').toUpperCase())) || r.rows.find(x => x.origem === 'cliente') || r.rows[0];
   const perfil = row?.origem === 'afiliado' ? 'afiliado' : 'cliente';
   if (!row || !(await bcrypt.compare(senha, row.senha_hash))) {
@@ -711,7 +732,7 @@ app.post('/api/login', limitarTentativas, wrap(async (req, res) => {
     return res.status(401).json({ erro: 'Senha temporÃ¡ria expirada.' });
   }
   const perfilLogin = perfil === 'afiliado' && afiliadoAtivo ? 'afiliado' : 'cliente';
-  const tokenLogin=gerarToken(row.usuario,perfilLogin,trocar);atribuirCookieLogin(req,res,tokenLogin);res.json({ token:tokenLogin, trocarSenha:trocar, user:{ ...dadosUsuario(row,perfilLogin), ...(perfil === 'afiliado' ? { afiliacaoStatus: afiliadoAtivo ? 'ativo' : 'em_analise' } : {}) } });
+  const tokenLogin=gerarToken(row.usuario,perfilLogin,trocar,Number(row.sessao_emitida_em));atribuirCookieLogin(req,res,tokenLogin);res.json({ token:tokenLogin, trocarSenha:trocar, user:{ ...dadosUsuario(row,perfilLogin), ...(perfil === 'afiliado' ? { afiliacaoStatus: afiliadoAtivo ? 'ativo' : 'em_analise' } : {}) } });
 }));
 
 app.post('/api/afiliar', auth, wrap(async (req, res) => {
@@ -779,6 +800,7 @@ app.post('/api/afiliar', auth, wrap(async (req, res) => {
                         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'EM_ANALISE',now(),$10,now(),'afiliados-v1',now()) RETURNING usuario`,
       [id, usuario, nome, email, cpf, pix, telefone, conta.senha_hash, patrocinadorId, patrocinadorUsuario ? 'referencia_validada' : 'central']);
     exigirUmaLinhaPersistida(afiliadoInserido, 'afiliados');
+    await marcarCadastroFinanceiro(client,financeiroAtivo?financeiroAmbiente:null,'afiliado');
     await client.query(`INSERT INTO afiliado_termos_aceites(afiliado_id,usuario,versao,evidencia) VALUES($1,$2,$3,$4) ON CONFLICT(afiliado_id,versao) DO NOTHING`, [id, usuario, 'afiliados-v1', 'aceite registrado no cadastro']);
     await client.query(`INSERT INTO public.afiliado_regulamento_aceites(afiliado_id,regulamento_id,numero_versao,conteudo_sha256,mecanismo,ip,user_agent,checkbox_selecionado) VALUES($1,$2,$3,$4,'cadastro_pre_afiliacao',$5,$6,true) ON CONFLICT(afiliado_id,regulamento_id) DO NOTHING`, [id, regulamentoAceito.id, regulamentoAceito.numero_versao, regulamentoAceito.conteudo_sha256, req.ip || null, txt(req.get('user-agent'), 1000)]);
     await client.query('COMMIT');
@@ -1109,13 +1131,25 @@ app.get('/api/produtos', wrap(async (req, res) => {
 
 // VITRINE UK: rotas independentes; checkout e afiliados permanecem inalterados.
 // Identidade, sacola central, referÃªncias e recuperaÃ§Ã£o de senha.
-app.use('/api/uk', require('./uk-central-routes')({pool,auth,soAdmin,jwtSecret:JWT_SECRET,limitarTentativas,adminUsuario:ADMIN_USUARIO,revogarSessao}));
+app.use('/api/uk', require('./uk-central-routes')({pool,auth,soAdmin,jwtSecret:JWT_SECRET,limitarTentativas,adminUsuario:ADMIN_USUARIO,revogarSessao,financeiroAmbiente:financeiroAtivo?financeiroAmbiente:null}));
 const affiliateRegulation = require('./affiliate-regulation-routes')({ pool, auth, soAdmin, jwtSecret: JWT_SECRET });
 requireAffiliateRegulation = affiliateRegulation.requireAcceptance;
 getAffiliateRegulationAcceptance = affiliateRegulation.currentAcceptance;
 app.use('/api/afiliados-governanca', affiliateRegulation.router);
 app.use('/api/afiliados-governanca', require('./affiliate-governance-routes')({ pool, auth, soAdmin }));
 app.use('/api/afiliados-finance', require('./affiliate-finance-routes')({ pool, auth, soAdmin, requireAffiliateRegulation }));
+app.use('/api/financeiro', require('./financeiro-routes')({
+  pool, auth, soAdmin, ambiente: financeiroAmbiente, tracking: financeiroAtivo, secret: JWT_SECRET,
+  identify(req) {
+    const token=lerCookieUK(req,'uk_sessao');
+    if (!token || sessaoRevogada(token)) return null;
+    try {
+      const user=jwt.verify(token,JWT_SECRET);
+      return user.trocar ? null : user.perfil;
+    } catch { return null; }
+  }
+}));
+
 app.use('/api/vitrine', require('./vitrine-routes')({ pool, auth, soAdmin, lerCatalogoPublico }));
 app.use('/api/status-compra', require('./status-compra-routes')({ pool, auth, soAdmin }));
 app.use('/api/cupons', require('./coupon-routes').createCouponRouter({ pool, auth, soAdmin }));
@@ -1125,7 +1159,8 @@ app.use('/api/checkout-uk', require('./checkout-uk-routes')({
   pool,
   auth,
   lerCatalogoPublico,
-  homologacao: LOCAL_SAFE_MODE && bancoLocal && process.env.CHECKOUT_UK_TEST_MODE === 'true'
+  homologacao: LOCAL_SAFE_MODE && bancoLocal && process.env.CHECKOUT_UK_TEST_MODE === 'true',
+  financeiroAmbiente: financeiroAtivo ? financeiroAmbiente : null
 }));
 
 app.get('/api/admin/produtos', auth, soAdmin, wrap(async (req, res) => {

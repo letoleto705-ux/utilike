@@ -1,0 +1,46 @@
+﻿<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Central Financeira | Uti Like</title>
+  <link rel="stylesheet" href="vitrine-uk.css">
+  <link rel="stylesheet" href="layout.css">
+  <link rel="stylesheet" href="financeiro.css">
+  <script src="financeiro.js" defer></script>
+</head>
+<body class="finance-page">
+  <header class="uktop layout-header">
+    <div class="ukhead container">
+      <a class="ukbrand layout-brand" href="index.html">
+        <span class="uklogo" aria-hidden="true"><span class="uklogo-letters">U<b>K</b></span></span>
+        <span>Uti Like<small>Central Financeira</small></span>
+      </a>
+      <nav class="layout-nav" aria-label="Navegação institucional">
+        <a href="admin.html">Administração</a><a href="index.html">Vitrine pública</a>
+      </nav>
+    </div>
+  </header>
+  <main class="container">
+    <div class="finance-heading"><h1>Central Financeira</h1><span id="financeEnvironment" class="muted"></span></div>
+    <nav id="financeNav" class="finance-nav" aria-label="Áreas financeiras"></nav>
+    <form id="financeFilters" class="finance-filters">
+      <label>Período<select id="financePreset">
+        <option value="mes">Este mês</option><option value="hoje">Hoje</option><option value="ontem">Ontem</option>
+        <option value="semana">Esta semana</option><option value="7">Últimos sete dias</option><option value="30">Últimos trinta dias</option>
+        <option value="anterior">Mês anterior</option><option value="ano">Este ano</option><option value="anoAnterior">Ano anterior</option>
+        <option value="custom">Personalizado</option>
+      </select></label>
+      <label>Início<input required name="inicio" type="date"></label>
+      <label>Fim<input required name="fim" type="date"></label>
+      <button class="btn btn-blue" type="submit">Atualizar</button>
+    </form>
+    <p id="financeStatus" class="finance-status muted" role="status"></p>
+    <section id="financeContent" class="finance-content" aria-labelledby="financeTitle" aria-busy="true"></section>
+    <footer class="finance-pagination" id="financePagination" hidden>
+      <button class="btn btn-soft" id="financePrev" type="button">Anterior</button>
+      <span id="financePage"></span><button class="btn btn-soft" id="financeNext" type="button">Próxima</button>
+    </footer>
+  </main>
+</body>
+</html>

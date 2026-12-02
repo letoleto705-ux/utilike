@@ -610,3 +610,43 @@ A página Campanhas passou a usar uma única grade responsiva de quatro acessos.
 **Implementação:** componente acessível em cada campo, inclusive nos campos dinâmicos de Minha Conta. A vitrine complementar usa o card existente e mantém o catálogo, a navegação contextual, a rolagem e a decoração da Central de Edição. Contagem de vendas só aparece quando fornecida no catálogo. Solicitação e redefinição usam as rotas existentes.
 **Verificações:** dez testes focados aprovados, 128 aprovados e dez falhas já registradas na suíte completa, sintaxe, check do projeto e diff. Login e recuperação validados com respostas de API simuladas. Chrome headless não permitiu verificar as larguras e a homologação autenticada em navegador permanece pendente.
 **Escopo:** alteração no frontend, sem banco, migrations, commit, push ou deploy.
+
+### Registro — Ajuste Fino / recuperação de acesso em etapas — 2026-12-02
+
+**Solicitação:** separar solicitação, autorização administrativa, validação do código e redefinição no login central.
+**Diagnóstico:** os formulários eram simultâneos; o endpoint aceitava código e nova senha juntos e a emissão administrativa podia ocorrer sem solicitação selecionada.
+**Arquivos modificados:** server.js, uk-central-routes.js, public/login.html, public/login-uk.js, public/uk-portao.css, public/gerencia-afiliados.html, public/gerencia-afiliados-uk.js, tests/login-ajuste-fino.test.js e documentação de continuidade.
+**Arquivos criados:** recovery-routes.js, public/login-recovery.js, public/recovery-admin.js, database/025_recuperacao_acesso_etapas.sql e tests/recuperacao-etapas.test.js.
+**Backend:** referências opacas em cookies HttpOnly com hash no servidor, aviso administrativo, decisões auditáveis, código de 128 bits com HMAC e validade de 15 minutos, cinco tentativas, reemissão limitada e autorização de dez minutos de uso único. A redefinição usa bcrypt, revoga sessões anteriores e publica aviso privado quando há identidade UK. A conta administrativa permanece no processo próprio.
+**Frontend:** etapas mutuamente exclusivas, retomada no mesmo navegador, consulta a cada 15 segundos enquanto visível, campos sensíveis limpos e confirmação sem login automático. Rejeições aparecem no painel administrativo; no público, a resposta permanece genérica para proteger a existência da conta.
+**Banco:** migration 025 preparada, sem execução. Reusa public.uk_recuperacoes da migration 010 de referências UK. Esta migration é pré-requisito para homologar o novo fluxo em utilike_local.
+**Testes:** nove focados passaram. Suíte geral com 134 aprovados e as mesmas dez falhas já conhecidas. Check do projeto e diff passaram. O banco foi simulado e o bcrypt executado com dados fictícios.
+**Situação:** parcial, aguardando autorização da migration e homologação autenticada em PostgreSQL e navegador. Sem alteração de senha real, commit, push ou deploy.
+
+### Registro — Ajuste Fino / correção funcional do Carrinho UK — 2026-12-02
+
+**Diagnóstico:** render() em public/carrinho-uk.js chamava row.insertBefore(media,info) antes de info pertencer à linha. O catch do carregamento apresentava a exceção de interface como falha de consulta. A vitrine complementar também tinha dois responsáveis pela montagem, e o encaminhamento selecionava produtos pelo ID do catálogo e somava as quantidades à Sacola.
+**Arquivos modificados:** public/carrinho.html, public/carrinho-uk.js, public/vitrine-uk.js, public/checkout.html, public/checkout-uk.js, vitrine-routes.js, checkout-uk-routes.js, tests/entrega-integrada.test.js e docs de continuidade.
+**Arquivos criados:** catalog-variant.js e tests/carrinho-ajuste-fino.test.js.
+**Correção:** a linha é montada por append, com seleção, resumo e controles reconciliados após respostas do servidor. Carrinho e checkout usam preço, disponibilidade e imagem da variante publicada. O checkout recebe IDs das linhas e resolve a seleção na conta autenticada, sem somar itens à Sacola. A seção de sugestões usa o card compartilhado e mantém erros isolados do carrinho.
+**Verificações:** teste funcional em DOM simulado e sondas HTTP com banco simulado nos esquemas por identidade e legado. Confirmados situação vazia, seleção e desmarcação, atualização, remoção, preço de variante, isolamento, falha de sugestões e cotação de cupom sem consumo. Suite geral com 138 aprovados e nove falhas legadas. O teste de contrato do carrinho foi atualizado para a seleção por linha e a montagem atual. Check do projeto e diff passaram.
+**Situação:** implementação testada em ambiente simulado. Chrome headless não respondeu ao canal de inspeção; validação visual desktop/mobile, console real e homologação autenticada em utilike_local seguem pendentes. Nenhuma operação em banco real, migration, commit, push ou deploy.
+
+### Registro — Central Financeira e Catraca Digital — 2026-12-02
+
+**Solicitação:** implementar a Central administrativa e a Catraca com fontes reais, sem dados demonstrativos e sem execução de migrations.
+**Diagnóstico:** auditoria somente leitura em utilike_local confirmou pedidos, itens, Status da Compra, contas, afiliados e ledger. Migration 024 não encontrada no banco local. A liquidação via gateway e a conciliação seguem pendentes.
+**Implementação:** acesso administrativo, doze áreas, marco protegido, indicadores e históricos sob demanda, metas e despesas auditadas, CSV e impressão, snapshot previsto de novos pedidos e Catraca com consentimento, deduplicação e separação de ambientes.
+**Arquivos e verificação:** detalhados em docs/RELATORIO_CENTRAL_FINANCEIRA.md. Seis testes focados passaram. Chrome validado a 1366 e 390 px com API simulada, sem rolagem horizontal. Nenhuma movimentação fictícia persistida.
+**Banco e entrega:** migration 026 preparada. Nenhuma migration, cobrança, commit, push ou deploy. Gatilho parcial, aguardando autorização e homologação em PostgreSQL.
+
+### Registro — Ajuste Fino / estabilidade visual da vitrine principal — 2026-12-02
+
+**Diagnóstico:** Chrome a 1366 px reproduziu a oscilação em localhost com catálogo simulado. Com rolagem em 105 px, o cabeçalho encolhia de 136 para 63 px; a ancoragem do navegador baixava a rolagem para 32 px. Ao cruzar o limiar de 72 px, o cabeçalho expandia e o navegador devolvia a rolagem a 105 px, repetindo o ciclo.
+**Correção:** em public/vitrine-uk.js, a ancoragem é suspensa somente no quadro que muda a altura do cabeçalho e restaurada no quadro seguinte. Layout, limiar, carrossel e fluxo de catálogo foram preservados.
+**Testes:** Chrome com API simulada, desktop 1366 px com modelo inativo e mobile 390 px com modelo ativo. Uma troca de estado e rolagem preservada em 105 px. Em 120 segundos sem interação, zero mutações nos cards e zero trocas no cabeçalho, com 22 e 21 trocas de banner, respectivamente, sem variação de altura, overflow ou exceções de JavaScript. Categoria reduziu 140 para 70 cards. O index usa uma carga de catálogo e não exibiu etapa adicional de paginação. 17 testes focados, npm.cmd run check e git diff --check passaram.
+**Arquivos:** public/vitrine-uk.js, tests/vitrine-estabilidade.test.js e registros de continuidade. Sem banco, migrations, commit, push ou deploy.
+
+### Registro — Afiliados / apresentação da Comissão Extra — 2026-12-02
+
+Correção pontual autorizada em vitrine-routes.js, public/comissoes.html, affiliate-governance-routes.js e public/gerencia-afiliados-uk.js. A vitrine apresenta percentual e valores estimados calculados pelo motor compartilhado em uma única montagem por card. A Gerência distingue campanha agendada, vigente e encerrada, e permite desativar a campanha existente sem editar o percentual capturado. Testes HTTP isolados, análise do PostgreSQL local exclusivamente em leitura e Chrome com dados simulados. A campanha local de 2% permaneceu com as datas originais. Nenhum ciclo, pagamento, registro histórico ou configuração financeira do banco foi alterado.
