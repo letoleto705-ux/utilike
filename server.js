@@ -498,6 +498,7 @@ function paginaAutenticada(perfis) {
 
 // Documentos privados passam pelo mesmo portão de sessão das APIs.
 app.get('/campanhas.html', paginaAutenticada(['admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', 'campanhas.html')));
+app.get('/edicao-vitrine.html', paginaAutenticada(['admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', 'edicao-vitrine.html')));
 app.get('/comissoes.html', paginaAutenticada(['afiliado', 'admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', 'comissoes.html')));
 app.get('/afiliados.html', paginaAutenticada(['afiliado', 'admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', 'afiliados.html')));
 app.get('/detalhes-comissao.html', paginaAutenticada(['afiliado', 'admin']), (req, res) => res.sendFile(path.join(__dirname, 'public', 'detalhes-comissao.html')));

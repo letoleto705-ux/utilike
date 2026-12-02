@@ -613,3 +613,29 @@ A versao atual foi iniciada em `http://localhost:3001` porque `localhost:3000` j
 **Testes:** 52 testes focados/regressivos aprovados nesta rodada; `node --check`, `npm.cmd run check`, `git diff --check` e `/api/saude` HTTP 200. A rota nova ainda não foi exercitada pelo processo HTTP porque o servidor atual antecede esta alteração; reinício pelo iniciador seguro é pendência de homologação. Neon, Render, commit, push e deploy não foram acessados.
 
 **Situação:** implementação local preparada; homologação de navegador e autenticação pendente. **Próxima etapa:** reiniciar com `INICIAR_UTI_LIKE_LOCAL.bat` e validar acesso admin, modalidade BRL, modalidade USD com cotação controlada e retorno pelos dois módulos CJ.
+
+### Reprecificação CJ — auditoria e correções incrementais — 2026-12-04
+
+**Gatilho:** REPRECIFICAÇÃO CJ. **Solicitação:** corrigir e homologar o módulo existente sobre produtos CJ publicados, preservando motor compartilhado, margens individuais, duas barras horizontais, paginação, consulta cambial por ciclo e atualização para mais ou para menos, sem incorporar atualização de catálogo.
+
+**Diagnóstico:** o cálculo do painel duplicava a fórmula do backend e arredondava diferente; margens acima de 100% eram rejeitadas mesmo quando matematicamente válidas; a margem da curadoria não era usada como fallback antes do primeiro snapshot; o ciclo reutilizava cache cambial sem forçar consulta; o progresso não separava aumentos, reduções e preços mantidos; e havia `colspan` incorreto para a tabela de 16 colunas.
+
+**Arquivos modificados:** `affiliate-pricing.js`, `cj-curadoria.js`, `precificacao-central.js`, `cj-reprecificacao.js`, `public/cj-reprecificacao.html`, este histórico e `AGENTS.md`. **Arquivos criados:** `database/023_cj_reprecificacao_margens_acima_100.sql`, `tests/cj-reprecificacao.test.js`. Nenhum arquivo foi excluído.
+
+**Implementação:** a prévia do painel passou a chamar `/api/admin/cj/reprecificacao/previsualizar`, que reutiliza `calculateProduct`; margens são aceitas até o limite técnico da coluna quando o denominador é positivo; a curadoria é atualizada ao confirmar uma margem; cada ciclo usa `getRate(...,{force:true})`; o automático preserva preço quando o resultado monetário não muda e registra aumentos/reduções; o catálogo vazio é tratado sem índice inválido. A migration somente ajusta constraints e permanece preparada, sem aplicação.
+
+**Testes:** 53 testes focados passaram; `npm.cmd run check`, sintaxe JavaScript e `git diff --check` passaram. A regressão integral registrou 113 aprovados e 10 falhas legadas fora do módulo CJ, em Sacola/Carrinho e Produto Teste. O servidor local não estava ativo em 3000/3001; portanto `/api/saude`, navegador autenticado, Neon e Render não foram homologados.
+
+**Situação:** concluído e testado localmente no escopo de código; aguardando homologação administrativa/browser e decisão explícita para aplicar a migration 023. Não houve SQL executado, atualização massiva, ativação da automação de produção, commit, push ou deploy.
+
+### Reprecificação CJ — homologação complementar — 2026-12-04
+
+**Gatilho:** REPRECIFICAÇÃO CJ — HOMOLOGAÇÃO COMPLEMENTAR. **Solicitação:** auditar os 29 pontos originais, validar o ambiente local seguro, conferir a interface e classificar pendências sem executar SQL, migration, atualização em massa, automação de produção, commit, push ou deploy.
+
+**Verificações:** o inicializador local usa exclusivamente `127.0.0.1:5432/utilike_local`, `PGSSLMODE=disable`, modo seguro e porta 3000; o processo estava ativo e `/api/saude` respondeu HTTP 200 com banco conectado. A página CJ abriu no navegador, exibindo os 16 cabeçalhos, paginação, campo de margem e barra auxiliar com setas; as chamadas protegidas retornaram 401 por ausência de sessão administrativa compartilhada.
+
+**Evidências:** 53 testes focados CJ/financeiros passaram; a suíte geral repetiu 113 aprovados e 10 falhas legadas em Sacola/Carrinho e Produto Teste. A simulação controlada do motor confirmou o cenário de R$ 84,07 e R$ 19,62, além de aumentos/reduções, margem de 120% válida e denominador inválido rejeitado. A comparação estática identificou que a Integração CJ ainda limita visualmente a margem a 99%, enquanto a Reprecificação aceita o limite técnico; não foi alterada nesta etapa.
+
+**Migration 023:** auditada, não executada. Ela altera constraints nomeadas de `cj_curadoria` e `cj_reprecificacao`; a existência desses nomes no banco compartilhado e a validação autenticada dos dados permanecem pendentes. A reversão exige estratégia própria caso existam margens acima de 100%.
+
+**Situação:** homologação parcial. Servidor local e saúde aprovados; testes de código aprovados; homologação administrativa, consulta real ao Neon local pela rota protegida, chamadas CJ/AwesomeAPI controladas, edição persistida, paginação com dados e sincronização efetiva das barras permanecem bloqueadas por autenticação e pela regra de não executar SQL/consultas externas sem autorização adicional. Nenhum arquivo funcional foi alterado nesta etapa; somente este registro foi atualizado.

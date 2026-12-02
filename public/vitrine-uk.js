@@ -94,6 +94,12 @@
   update();
  }
  root.UK=UK;
+ // Carrega a camada visual centralizada em todas as páginas que reutilizam a sessão/vitrine UK.
+ (function loadVisualLayer(){
+  if(document.querySelector('script[data-utilike-visual]'))return;
+  const link=document.createElement('link');link.rel='stylesheet';link.href='vitrine-visual.css';document.head.append(link);
+  const script=document.createElement('script');script.src='vitrine-visual.js';script.dataset.utilikeVisual='1';document.head.append(script);
+ })();
   const started=(async()=>{
    try{const canonical=UK.normalizeContextUrl(location.href);if(canonical!==location.href)history.replaceState(history.state,'',canonical)}catch{}
    try{const s=await UK.api('/api/uk/sessao');currentUser=s.user||null;UK.ensureAuthenticatedAffiliateUrl()}catch{currentUser=null}

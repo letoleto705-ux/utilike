@@ -1,5 +1,19 @@
 # Uti Like — instruções permanentes
 
+### Registro - GATILHO VITRINE / Central de Edição Integrada - 2026-12-02
+
+Auditoria inicial registrada em `docs/AUDITORIA_VITRINES_20261202.md`. Criada a primeira fatia da Central de Edição com página administrativa independente, botão em Campanhas, API pública/administrativa versionada e renderer visual compartilhado. A persistência usa a chave JSONB existente `public.config.vitrineVisual`; nenhuma migration foi criada ou executada.
+
+Foram executados `node --check`, `npm.cmd run check` e `git diff --check`. Homologação autenticada/browser permanece pendente. Nenhum SQL, Neon, Render, commit, push ou deploy foi realizado; a Reprecificação CJ permaneceu pausada e a migration 023 não foi executada.
+
+### Registro - GATILHO VITRINE / ajustes pontuais após homologação - 2026-12-02
+
+Corrigidos exclusivamente os quatro pontos homologados na Central de Edição: mensagem comercial no canto superior direito, selo preservado no canto superior esquerdo, cores independentes para selo/mensagem e alternância visual efetiva entre desktop e celular. Modelos antigos continuam válidos porque o backend aplica defaults quando as novas propriedades não existem.
+
+Foram modificados `vitrine-routes.js`, `public/vitrine-visual.js`, `public/vitrine-visual.css`, `public/vitrine-visual-editor.js` e criado `tests/vitrine-visual-ajustes.test.js`. Não houve SQL, migration, alteração de banco, CJ, commit, push ou deploy.
+
+Testes executados: quatro testes focados passaram; `node --check`, `npm.cmd run check` e `git diff --check` passaram. A prévia local confirmou selo/mensagem lado a lado sem sobreposição ao preço, cores independentes e larguras distintas de desktop/mobile. Homologação autenticada nas vitrines publicadas permanece pendente.
+
 ## Identidade
 
 Uti Like é uma plataforma de comércio eletrônico em Node.js, Express e PostgreSQL/Neon, hospedada no Render. O frontend está em `public/`; integrações, automações e módulos de fornecedores ficam na raiz, em `robot/` e em `robo-copy/`.
@@ -525,3 +539,26 @@ Não houve Neon, Render, commit, push, deploy, compra externa ou alteração do 
 ### Registro - GATILHO CJ DROPSHIPPING + VITRINE - enriquecimento local - 2026-12-02
 
 Foi auditado o contrato real de `public.cj_produtos` e criada a migration incremental `database/022_cj_schema_compatibilidade_detalhes.sql`, aplicada somente em `utilike_local` após backup verificável `.backups/cj-vitrine-20261202/utilike_local-before-022.dump` (SHA-256 `8FEC7D9E02E2438211BABCAF098382DA6B54C16BEC725C52A6E9A35AF723E746`). O painel CJ ganhou atualização controlada de detalhes, variantes, imagens, tabela de medidas e vídeos autorizados, sem publicação ou importação em massa. Uma amostra real de busca `dress` retornou 3 produtos; a atualização de um produto retornou 8 variantes e 13 imagens, sem tabela de medidas e sem vídeo autorizado, e não persistiu porque o produto não havia sido importado. Neon, Render, pedidos, pagamentos, compras CJ, commit e push não foram acessados/executados.
+
+### Registro - GATILHO REPRECIFICAÇÃO CJ - 2026-12-04
+
+Foi auditado o módulo existente de Reprecificação CJ, suas rotas, motor `affiliate-pricing.js`, `precificacao-central.js`, `cambio-awesome.js`, curadoria e persistência. Foram corrigidas somente dependências necessárias: margem individual acima de 100% quando o denominador é positivo, recuperação da margem persistida na curadoria, prévia via motor backend único, cotação forçada por ciclo, diferenciação automática de aumento/redução/sem alteração, proteção para catálogo vazio e `colspan` da tabela.
+
+As duas barras horizontais, setas, paginação de 25, consulta de produtos CJ publicados, validação conservadora de variante e proteção contra publicação sem custo/margem válidos foram preservadas. Foi criada `database/023_cj_reprecificacao_margens_acima_100.sql`, não executada; nenhuma migration, SQL, Neon, Render, produção, atualização em massa, commit, push ou deploy foi realizado.
+
+**Testes:** 53 testes focados de precificação/CJ passaram; `npm.cmd run check`, sintaxe JavaScript e `git diff --check` passaram. A regressão completa teve 113 aprovados e 10 falhas legadas fora do gatilho CJ, concentradas em Sacola/Carrinho e contratos antigos de Produto Teste. `/api/saude` não foi validado porque não havia servidor local ativo nas portas 3000/3001. A validação runtime especializada ficou bloqueada porque o executor não estava disponível nesta sessão.
+
+**Situação:** implementação local testada, homologação administrativa/browser e aplicação controlada da migration pendentes. A automação de produção não foi ativada e não houve atualização financeira massiva não autorizada.
+### Registro - GATILHO LAYOUT / padronização do cabeçalho da Central de Edição - 2026-12-02
+
+Foi aplicado exclusivamente o padrão visual administrativo compartilhado ao cabeçalho de `public/edicao-vitrine.html`, usando os estilos existentes como referência: faixa azul integral, marca Uti Like e subtítulo à esquerda, além dos links independentes Administração, Campanhas e Vitrine pública à direita, com comportamento responsivo.
+
+**Arquivos modificados:** `public/edicao-vitrine.css` e este arquivo.
+**Arquivos criados:** Nenhum.
+**Backend, banco de dados, regras operacionais e outras páginas:** Não alterados.
+**Testes executados:** validação visual local do cabeçalho no navegador, `node --check public/vitrine-visual-editor.js`, `npm.cmd run check` e `git diff --check`.
+**Commit realizado:** Não
+**Push realizado:** Não
+**Deploy realizado:** Não
+**Situação atual:** Concluído, aguardando nova homologação visual.
+**Pendências:** Confirmar a apresentação nos dispositivos reais durante a próxima homologação.

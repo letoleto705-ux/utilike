@@ -167,19 +167,12 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom, 0px))}
  }
  function status(s,error=false){$('resultado').textContent=s;$('resultado').classList.toggle('error',error)}
  function dom(tag,cls,text){const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el}
- function pctNum(s){if(String(s).trim()==='')return null;const n=Number(s);return Number.isFinite(n)&&n>=0&&n<100?n:null}
- function suggest(cost,margin){if(!cfg||cost==null||margin==null)return null;
-   const fees=Number(cfg.taxaPagamento||0)+Number(cfg.tributos||0);
-   if(fees>=100||margin<0)return null;
-   const base=Number(cost)+Number(cfg.frete||0)+Number(cfg.despesaFixa||0);const reserve=base*(Number(cfg.reserva||0)+Number(cfg.protecao||0))/100;
-   const val=(base+reserve)*(1+Number(margin)/100)/(1-fees/100);
-   return Number.isFinite(val)&&val>0?Math.ceil((val-1e-9)*100)/100:null;
- }
- function signal(p){
+ function pctNum(s){if(String(s).trim()==='')return null;const n=Number(s);return Number.isFinite(n)&&n>=0&&n<=99999.99?n:null}
+ function signal(p,financeiro){
   if(p.status==='aplicado')return ['good','Publicado'];
   if(p.status==='rejeitado')return ['unknown','Rejeitado'];
   if(p.status!=='ok')return ['unknown',p.status==='revisao'?'Revisar variante':p.status==='erro'?'Erro CJ':'Aguardando consulta'];
-  const floor=suggest(p.custoBRL,0);
+   const floor=financeiro?.precoVitrine??null;
   if(floor!==null&&floor>=p.precoAtual-.005)return ['risk','Preço em risco'];
   if(p.custoAnterior>0&&p.custoBRL>p.custoAnterior+.005)return ['warn','Custo aumentou'];
   return ['good','Custo monitorado'];
@@ -205,8 +198,8 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom, 0px))}
    textCell(tr,p.custoBRL==null?'—':brl(p.custoBRL),'money');
    const finCells=[];const putFin=(key)=>finCells.push(textCell(tr,p.financeiro?.[key]==null?'—':brl(p.financeiro[key]),'money'));
    putFin('custoBrutoOperacional');
-   const marginTD=dom('td');const margin=dom('input','margin');margin.type='number';margin.min='0';margin.max='99.99';margin.step='0.01';margin.title='Margem individual do produto (%)';margin.setAttribute('aria-label','Margem em porcentagem: '+p.nome);
-   margin.value=p.margem==null?'0':String(p.margem);margin.disabled=p.status!=='ok';marginTD.append(margin);tr.append(marginTD);
+    const marginTD=dom('td');const margin=dom('input','margin');margin.type='number';margin.min='0';margin.max='99999.99';margin.step='0.01';margin.title='Margem individual do produto (%)';margin.setAttribute('aria-label','Margem em porcentagem: '+p.nome);
+    margin.value=p.margem==null?'':String(p.margem);margin.disabled=p.status!=='ok';marginTD.append(margin);tr.append(marginTD);
    for(const key of ['lucroComercialAntesComissoes','comissaoDireta','comissaoIndireta1','comissaoIndireta2','comissaoExtra','lucroRealPrevistoEmpresa'])putFin(key);
    const suggestedTD=textCell(tr,'—','money green');const oldTD=textCell(tr,p.precoAtual==null?'—':brl(p.precoAtual),'money');const sigTD=dom('td');const sig=dom('span');sigTD.append(sig);tr.append(sigTD);
    const acts=dom('td','actions');const choose=dom('button','light small','Variante');choose.type='button';choose.title='Conferir opções de variante CJ, sem alterar preço';choose.disabled=!!p.vid&&p.status==='aplicado';
@@ -214,10 +207,10 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom, 0px))}
    const reject=dom('button','danger small','✕');reject.type='button';reject.title='Rejeitar proposta';reject.setAttribute('aria-label','Rejeitar proposta de '+p.nome);
    const audit=dom('button','light small','◷');audit.type='button';audit.title='Ver histórico de preços';audit.setAttribute('aria-label','Histórico de '+p.nome);acts.append(choose,approve,reject,audit);tr.append(acts);
    choose.addEventListener('click',()=>abrirVariantes(p));
-   function recalc(){const n=pctNum(margin.value),calc=suggest(p.custoBRL,n),base=calc==null?null:(()=>{const fee=(Number(cfg.taxaPagamento||0)+Number(cfg.tributos||0))/100;const cost=Number(p.custoBRL)+Number(cfg.frete||0)+Number(cfg.despesaFixa||0);const reserve=cost*(Number(cfg.reserva||0)+Number(cfg.protecao||0))/100;const price=Math.round((cost+reserve)*(1+n/100)/(1-fee)*100+1e-6)/100;const operational=Math.round((cost+reserve+price*fee)*100+1e-6)/100;const profit=Math.round((price-operational)*100+1e-6)/100;const d=Math.round(profit*Number(cfg.comissaoDireta||0))/100,i1=Math.round(profit*Number(cfg.comissaoIndireta1||0))/100,i2=Math.round(profit*Number(cfg.comissaoIndireta2||0))/100,e=p.comissaoExtraAtiva?Math.round(profit*Number(p.comissaoExtraPercentual??cfg.comissaoExtra||0))/100:0;return {precoVitrine:price,custoBrutoOperacional:operational,lucroComercialAntesComissoes:profit,comissaoDireta:d,comissaoIndireta1:i1,comissaoIndireta2:i2,comissaoExtra:e,lucroRealPrevistoEmpresa:Math.round((profit-d-i1-i2-e)*100)/100}})();
-    suggestedTD.textContent=base==null?'—':brl(base.precoVitrine);p.financeiro=base;for(const [i,key] of ['custoBrutoOperacional','lucroComercialAntesComissoes','comissaoDireta','comissaoIndireta1','comissaoIndireta2','comissaoExtra','lucroRealPrevistoEmpresa'].entries())if(finCells[i])finCells[i].textContent=base==null?'—':brl(base[key]);
+    function recalc(){const n=pctNum(margin.value),base=n!==null&&p._previewMargin===n?p.financeiro:(n!==null&&p.margem===n?p.financeiro:null),calc=base?.precoVitrine??null;
+     suggestedTD.textContent=base==null?'—':brl(base.precoVitrine);for(const [i,key] of ['custoBrutoOperacional','lucroComercialAntesComissoes','comissaoDireta','comissaoIndireta1','comissaoIndireta2','comissaoExtra','lucroRealPrevistoEmpresa'].entries())if(finCells[i])finCells[i].textContent=base==null?'—':brl(base[key]);
     suggestedTD.className='money '+(base!=null&&p.precoAtual!=null&&base.precoVitrine<p.precoAtual-.005?'yellow':'green');
-    const [typ,label]=signal(p);sig.className='pill '+typ;sig.textContent=label;sig.title=p.erro||'';
+     const [typ,label]=signal(p,base);sig.className='pill '+typ;sig.textContent=label;sig.title=p.erro||'';
     const existingReason=sigTD.querySelector('.review-reason');if(existingReason)existingReason.remove();
     if((p.status==='revisao'||p.status==='erro')&&p.erro){const reason=dom('small','review-reason',p.erro);sigTD.append(reason)}
     if(typ==='risk')oldTD.classList.add('red');
@@ -225,14 +218,16 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom, 0px))}
     reject.disabled=p.status==='aguardando';
     return calc;
    }
-   margin.addEventListener('input',recalc);
+    let previewTimer=null,previewSequence=0;
+    async function preview(){const n=pctNum(margin.value);if(n===null){p._previewMargin=null;p.financeiro=null;recalc();return}const sequence=++previewSequence;try{const v=await api(root+'/previsualizar',{method:'POST',body:{custoBRL:p.custoBRL,margem:n}});if(sequence!==previewSequence)return;p.financeiro=v.financeiro;p._previewMargin=n;recalc()}catch(e){if(sequence===previewSequence){p.financeiro=null;p._previewMargin=null;recalc();status('Prévia inválida para '+p.nome+': '+e.message,true)}}}
+    margin.addEventListener('input',()=>{recalc();clearTimeout(previewTimer);previewTimer=setTimeout(preview,250)});
    margin.addEventListener('change',async()=>{
      if(p.status!=='ok')return;const n=pctNum(margin.value);if(n==null){status('Margem inválida no produto '+p.nome,true);return}
-     try{const v=await api(root+'/margem/'+encodeURIComponent(p.id),{method:'POST',body:{margem:n}});p.margem=v.margem;status('Margem salva para '+p.nome+'. Preço ainda não publicado.');recalc()}
+      try{const v=await api(root+'/margem/'+encodeURIComponent(p.id),{method:'POST',body:{margem:n}});p.margem=v.margem;p._previewMargin=null;status('Margem salva para '+p.nome+'. Preço ainda não publicado.');await preview()}
      catch(e){status(e.message,true)}
    });
    approve.addEventListener('click',async()=>{
-     const n=pctNum(margin.value),newPrice=recalc();if(n==null||newPrice==null)return;
+      const n=pctNum(margin.value);if(n==null)return;await preview();const newPrice=recalc();if(newPrice==null)return;
      if(!confirm('Atualizar somente este produto CJ?\n\n'+p.nome+'\nPreço atual: '+brl(p.precoAtual)+'\nNovo preço: '+brl(newPrice)+'\nMargem: '+n+'%\n\nA mudança será gravada no Neon.'))return;
      approve.disabled=true;try{const v=await api(root+'/decidir/'+encodeURIComponent(p.id),{method:'POST',body:{decisao:'aprovar',margem:n}});status(v.mensagem);await load()}catch(e){status(e.message,true);recalc()}
    });
@@ -260,7 +255,7 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom, 0px))}
     const rate=items.find(x=>x.cambio!=null);
     $('cambio').textContent=rate?'Câmbio da última consulta: USD 1 = '+brl(rate.cambio):'Câmbio: consulte para atualizar';
     render();
-   }catch(e){$('linhas').replaceChildren();const tr=dom('tr'),td=textCell(tr,e.message,'muted');td.colSpan=9;$('linhas').append(tr);status(e.message,true)}
+   }catch(e){$('linhas').replaceChildren();const tr=dom('tr'),td=textCell(tr,e.message,'muted');td.colSpan=16;$('linhas').append(tr);status(e.message,true)}
  }
  function selecionado(){
    if($('consultarTodos').checked)return 'todos';

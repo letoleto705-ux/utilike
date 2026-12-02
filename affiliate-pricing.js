@@ -30,6 +30,7 @@ function calculateOperational({ custoFornecedor, frete = 0, despesaFixa = 0, res
   const pct = ['frete', 'despesaFixa', 'reserva', 'protecao', 'taxaPagamento', 'tributos', 'margem']
     .map(key => [key, finite({ frete, despesaFixa, reserva, protecao, taxaPagamento, tributos, margem }[key])]);
   if (pct.some(([, value]) => value < 0)) throw new Error('Custos e percentuais não podem ser negativos.');
+  if (!Number.isFinite(Number(margem)) || Number(margem) > 99999.99) throw new Error('Margem comercial invalida.');
   const fatorMargem = 1 + finite(margem) / 100;
   const taxaVenda = (finite(taxaPagamento) + finite(tributos)) / 100;
   const denominador = 1 - taxaVenda * fatorMargem;
