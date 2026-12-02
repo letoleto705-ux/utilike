@@ -39,8 +39,10 @@
   }
   const count=fmtQty(quote.itens);set('itemCount','('+count+' itens)');set('subtotalLabel','Subtotal ('+count+' itens)');
  }
- function updateAmounts(){renderCart();const subtotal=quote?.subtotal||0;set('subtotal',money(subtotal));set('mobileTotal',money(subtotal));
+ function updateAmounts(){renderCart();const subtotal=quote?.subtotal||0;set('subtotal',money(subtotal));set('mobileTotal',quote?.total!=null?money(quote.total):money(subtotal));
   set('total',quote?.total!=null?money(quote.total):'A confirmar');
+  if(quote?.frete!=null){set('shipping',money(quote.frete));if($('shippingQualifier'))set('shippingQualifier',quote.descontoFrete?'(desconto aplicado)':'(cotado)')}
+  if(quote?.cupom){const desconto=Number(quote.descontoProduto||0)+Number(quote.descontoFrete||0);if($('couponRow')){$('couponRow').hidden=false;$('couponDiscount').textContent='− '+money(desconto)}}
   if($('totalNotice'))set('totalNotice','Subtotal dos produtos: '+money(subtotal)+'. Frete, descontos e total final serão confirmados antes da cobrança.');
   // Gateway real ainda não conectado: nunca liberar botão com registro de teste.
   const enabled=false;
@@ -104,6 +106,22 @@
    updateAmounts();
  }
  function eventos(){document.querySelectorAll('[data-method]').forEach(btn=>btn.addEventListener('click',()=>{method=btn.dataset.method;document.querySelectorAll('[data-method]').forEach(el=>{const active=el===btn;el.classList.toggle('active',active);el.setAttribute('aria-selected',String(active))});set('paymentView',method==='pix'?'Pix selecionado. Pagamento em preparação.':method==='credito'?'Cartão de crédito selecionado. Parcelamento será informado pelo gateway em etapa própria.':'Débito selecionado. Dados de cartão serão coletados pelo provedor seguro.')}));
+  const apply=$('applyCoupon'),coupon=$('coupon');
+  if(apply&&coupon){
+   apply.addEventListener('click',async()=>{
+    const code=coupon.value.trim();
+    if(!code){set('couponInfo','Informe o código do cupom.');return}
+    try{
+     const result=await UK.api('/api/cupons/validar',{method:'POST',body:JSON.stringify({codigo:code,subtotal:quote?.subtotal||0,freteOriginal:quote?.frete||0})});
+     quote={...(quote||{}),descontoProduto:Number(result.descontoProduto||0),descontoFrete:Number(result.descontoFrete||0),frete:Number(result.freteFinal||0),total:Number(result.total||0),cupom:result.campanha};
+     set('couponInfo',Number(result.descontoFrete||0)>0?'Seu desconto de frete foi aplicado.':Number(result.descontoProduto||0)>0?'Seu desconto sobre produtos foi aplicado.':'Cupom válido.');
+     if($('couponRow')){$('couponRow').hidden=false;$('couponDiscount').textContent='− '+money(Number(result.descontoProduto||0)+Number(result.descontoFrete||0));}
+     if($('shipping'))set('shipping',money(Number(result.freteFinal||0)));
+     if($('shippingQualifier'))set('shippingQualifier',Number(result.descontoFrete||0)>0?'(desconto aplicado)':'');
+     set('total',money(quote.total));set('mobileTotal',money(quote.total));apply.textContent='Aplicado';
+    }catch(error){set('couponInfo',error.message);apply.textContent='Aplicar'}
+   });
+  }
   const finish=$('finishBtn'),mobileFinish=$('mobileFinish');if(finish)finish.onclick=()=>status('Pagamento indisponível até integrar o gateway e validar o webhook.');if(mobileFinish)mobileFinish.onclick=()=>status('Pagamento indisponível até integrar o gateway e validar o webhook.');
   $('cep').addEventListener('input',e=>{const s=e.target.value.replace(/\D/g,'').slice(0,8);e.target.value=s.length>5?s.slice(0,5)+'-'+s.slice(5):s});$('uf').addEventListener('input',e=>e.target.value=e.target.value.toUpperCase().replace(/[^A-Z]/g,'').slice(0,2));
   window.addEventListener('uk:sacola-alterada',()=>reload(true));

@@ -12,7 +12,7 @@ function ensureCuradoria(pool) {
       await db.query(`CREATE TABLE IF NOT EXISTS public.cj_curadoria (
         id_externo TEXT PRIMARY KEY,
         decisao TEXT NOT NULL DEFAULT 'pendente' CHECK(decisao IN ('pendente','aprovado','rejeitado')),
-        margem_percentual NUMERIC(7,2) CHECK(margem_percentual IS NULL OR (margem_percentual>=0 AND margem_percentual<100)),
+        margem_percentual NUMERIC(7,2) CHECK(margem_percentual IS NULL OR (margem_percentual>=0 AND margem_percentual<=99999.99)),
         atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )`);
       // Uma migração única, idempotente e protegida por bloqueio da chave.
@@ -36,10 +36,10 @@ function ensureCuradoria(pool) {
 }
 function validarMargem(margem, cfg){
  const n=Number(margem);
- if(margem===null||margem===undefined||margem===''||!Number.isFinite(n)||n<0||n>=100)
+ if(margem===null||margem===undefined||margem===''||!Number.isFinite(n)||n<0||n>99999.99)
    throw Error('Margem individual inválida.');
  const arredondada=Math.round(n*100)/100;
- if(arredondada>=100 || 1-(Number(cfg.taxaPagamento||0)+Number(cfg.tributos||0))/100*(1+arredondada/100)<=0)
+ if(arredondada>99999.99 || 1-(Number(cfg.taxaPagamento||0)+Number(cfg.tributos||0))/100*(1+arredondada/100)<=0)
    throw Error('Configuração inválida: taxas sobre a venda e margem não permitem um preço finito.');
  return arredondada;
 }

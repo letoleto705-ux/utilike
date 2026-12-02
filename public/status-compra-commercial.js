@@ -1,5 +1,6 @@
 'use strict';
 (()=>{
+ const visualLink=document.createElement('link');visualLink.rel='stylesheet';visualLink.href='vitrine-visual.css';document.head.append(visualLink);const visualScript=document.createElement('script');visualScript.src='vitrine-visual.js';visualScript.dataset.utilikeVisual='1';document.head.append(visualScript);
  const main=document.querySelector('main');if(!main)return;
  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const money=n=>Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Gestão de Fretes e Cupons | Uti Like</title>
+  <link rel="stylesheet" href="layout.css">
+  <link rel="stylesheet" href="gestao-fretes-cupons.css">
+</head>
+<body class="layout-admin-page">
+  <header class="layout-header layout-admin-header">
+    <a class="layout-brand" href="index.html">
+      <span class="uklogo" aria-hidden="true"><span class="uklogo-letters">U<b>K</b></span></span>
+      <span>Uti Like<small>Gestão de Fretes e Cupons</small></span>
+    </a>
+    <nav class="layout-nav" aria-label="Navegação administrativa">
+      <a href="admin.html">Administração</a>
+      <a href="campanhas.html">Campanhas</a>
+      <a href="index.html">Vitrine pública</a>
+    </nav>
+  </header>
+  <nav class="coupon-tabs" aria-label="Áreas da gestão">
+    <button type="button" class="active" data-tab="fretes">Configuração de fretes</button>
+    <button type="button" data-tab="criar">Criar cupons</button>
+    <button type="button" data-tab="cadastrados">Cupons cadastrados</button>
+    <button type="button" data-tab="distribuir">Distribuição</button>
+    <button type="button" data-tab="historico">Benefícios e histórico</button>
+  </nav>
+  <main>
+    <section class="coupon-panel active" id="tab-fretes">
+      <h1>Configuração de fretes</h1>
+      <div id="fretesStatus" class="status" role="status"></div>
+      <form id="fretesForm" class="form-grid">
+        <label>Modalidade<select id="freteModalidade" required>
+          <option value="fornecedor_gratis">Frete gratuito pelo fornecedor</option>
+          <option value="incorporado_preco">Frete integralmente incorporado ao preço</option>
+          <option value="cobrado_separadamente">Frete cobrado separadamente</option>
+          <option value="calculado_cep">Frete calculado conforme CEP</option>
+          <option value="subsidiado_parcial">Frete parcialmente subsidiado pela empresa</option>
+          <option value="subsidiado_integral">Frete integralmente subsidiado pela empresa</option>
+        </select></label>
+        <label>Nome comercial<input id="freteNome" maxlength="120" value="Frete Uti Like"></label>
+        <label>Referência geral (R$)<input id="freteReferencia" type="number" min="0" step="0.01" value="0"></label>
+        <label>Subsídio da empresa (R$)<input id="freteSubsidio" type="number" min="0" step="0.01" value="0"></label>
+        <label>Custo interno conhecido (R$)<input id="freteCusto" type="number" min="0" step="0.01"></label>
+        <label>Observação<textarea id="freteObservacao" maxlength="1000"></textarea></label>
+        <label class="check-label"><input id="freteAtivo" type="checkbox" checked> Modalidade ativa</label>
+        <button class="primary" type="submit">Salvar modalidade</button>
+      </form>
+    </section>
+    <section class="coupon-panel" id="tab-criar" hidden>
+      <h1>Criar cupom</h1>
+      <div id="criarStatus" class="status" role="status"></div>
+      <form id="couponForm" class="form-grid">
+        <label>Nome da campanha<input id="nomeCampanha" maxlength="120" required></label>
+        <label>Nome comercial<input id="nomeComercial" maxlength="120" required></label>
+        <label>Código do cupom<input id="codigoCupom" maxlength="50" placeholder="Gerado automaticamente"></label>
+        <label>Tipo de benefício<select id="tipoBeneficio" required>
+          <option value="frete_integral">Frete grátis integral</option>
+          <option value="frete_percentual">Desconto percentual no frete</option>
+          <option value="frete_valor">Desconto em reais no frete</option>
+          <option value="frete_reduzido">Frete com valor reduzido</option>
+          <option value="produto_percentual">Desconto percentual sobre produtos</option>
+          <option value="produto_valor">Desconto em reais sobre produtos</option>
+          <option value="primeira_compra">Primeira compra</option>
+          <option value="recompra">Recompra</option>
+          <option value="retorno">Retorno após inatividade</option>
+          <option value="exclusivo">Benefício exclusivo</option>
+        </select></label>
+        <label id="valorLabel">Valor (R$)<input id="valorBeneficio" type="number" min="0.01" step="0.01"></label>
+        <label id="percentLabel" hidden>Percentual (%)<input id="percentualBeneficio" type="number" min="0.01" max="100" step="0.01"></label>
+        <label>Compra mínima (R$)<input id="compraMinima" type="number" min="0" step="0.01" value="0"></label>
+        <label>Desconto máximo (R$)<input id="descontoMaximo" type="number" min="0" step="0.01"></label>
+        <label>Quantidade total<input id="quantidadeTotal" type="number" min="0" step="1"></label>
+        <label>Limite por cliente<input id="limitePorCliente" type="number" min="0" step="1" value="1"></label>
+        <label>Limite de usos por cliente<input id="limiteUsos" type="number" min="0" step="1" value="1"></label>
+        <label>Público beneficiado<select id="publico"><option value="todos">Todos os clientes</option><option value="nunca_comprou">Nunca comprou</option><option value="compradores">Compradores cadastrados</option><option value="inativos">Clientes inativos</option><option value="selecionados">Clientes selecionados</option></select></label>
+        <label>Distribuição<select id="distribuicao"><option value="publica">Pública</option><option value="codigo">Por código</option><option value="individual">Individual</option><option value="coletiva">Coletiva</option><option value="automatica">Automática</option></select></label>
+        <label>Início<input id="dataInicio" type="datetime-local"></label>
+        <label>Término<input id="dataTermino" type="datetime-local"></label>
+        <label>Status<select id="status"><option value="rascunho">Rascunho</option><option value="programado">Programado</option><option value="ativo">Ativo</option><option value="desativado">Desativado</option></select></label>
+        <label>Orçamento máximo (R$)<input id="orcamento" type="number" min="0" step="0.01"></label>
+        <label>Quantidade de compras<input id="quantidadeCompras" type="number" min="1" step="1"></label>
+        <label>Dias de inatividade<input id="diasInatividade" type="number" min="1" step="1"></label>
+        <label class="span2">Descrição<textarea id="descricao" maxlength="1000"></textarea></label>
+        <label class="span2">Condiciones<textarea id="condicoes" maxlength="1000"></textarea></label>
+        <label class="check-label"><input id="acumula" type="checkbox"> Permitir acumulação autorizada</label>
+        <label class="check-label"><input id="vigenciaIndeterminada" type="checkbox"> Vigência indeterminada</label>
+        <button class="primary span2" type="submit">Salvar campanha</button>
+      </form>
+    </section>
+    <section class="coupon-panel" id="tab-cadastrados" hidden>
+      <h1>Cupons cadastrados</h1>
+      <div class="list-tools"><input id="buscaCupom" placeholder="Pesquisar nome ou código"><button id="buscarCupom" type="button">Pesquisar</button></div>
+      <div id="couponList" class="coupon-list"></div>
+    </section>
+    <section class="coupon-panel" id="tab-distribuir" hidden>
+      <h1>Distribuição de cupons</h1>
+      <p>Distribua campanhas individuais ou coletivas após o cadastramento.</p>
+      <form id="distributionForm" class="form-grid">
+        <label>Campanha<select id="distributionCampaign"></select></label>
+        <label>Usuários (um por linha)<textarea id="distributionUsers" placeholder="usuario1&#10;usuario2"></textarea></label>
+        <button class="primary" type="submit">Distribuir benefícios</button>
+      </form>
+      <div id="distributionStatus" class="status"></div>
+    </section>
+    <section class="coupon-panel" id="tab-historico" hidden>
+      <h1>Benefícios e histórico operacional</h1>
+      <p>Os registros estruturados serão preservados pela migration 024 para consumo futuro pelo módulo financeiro.</p>
+      <div id="historyStatus" class="status">Consulte o histórico por campanha na lista de cupons cadastrados.</div>
+    </section>
+  </main>
+  <script src="gestao-fretes-cupons.js"></script>
+</body>
+</html>

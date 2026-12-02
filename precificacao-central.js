@@ -14,7 +14,7 @@ async function databaseIdentity(db){
 }
 function validar(c){
  for(const k of Object.keys(DEFAULT)){if(typeof c[k]!=='number'||!Number.isFinite(c[k])||c[k]<0)throw Error('Valor inválido em '+k);}
- if(c.margem>=100||c.reserva+c.protecao+c.taxaPagamento+c.tributos>=100)throw Error('A soma das taxas aplicáveis precisa permitir o cálculo do preço.');
+ if(c.margem>99999.99||c.reserva+c.protecao+c.taxaPagamento+c.tributos>=100)throw Error('A soma das taxas aplicáveis precisa permitir o cálculo do preço.');
  return validateCommissionConfig(c);
 }
 async function getConfig(db){const x=await db.query('SELECT valor FROM config WHERE chave=$1',[KEY]);const saved=x.rows[0]?.valor||{};

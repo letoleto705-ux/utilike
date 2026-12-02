@@ -41,9 +41,9 @@
   function ensureTabs() {
     const form = $('campaignForm'); if (!form || $('campaignTabs')) return;
     const tabs = doc.createElement('div'); tabs.id = 'campaignTabs'; tabs.className = 'campaign-tabs'; tabs.setAttribute('role', 'tablist');
-    tabs.innerHTML = '<button type="button" role="tab" aria-selected="true" class="active" data-campaign-tab="public">Campanhas de Clientes</button><button type="button" role="tab" aria-selected="false" data-campaign-tab="affiliate">Campanhas de Afiliados</button>';
+    tabs.innerHTML = '<button type="button" role="tab" aria-selected="true" class="active" data-campaign-tab="public">Campanhas de Clientes</button><button type="button" role="tab" aria-selected="false" data-campaign-tab="affiliate">Campanhas de Afiliados</button><button type="button" class="campaign-vitrine-button">Edição da Vitrine</button>';
     form.parentElement.insertBefore(tabs, form);
-    tabs.addEventListener('click', (event) => { const button = event.target.closest('[data-campaign-tab]'); if (button) setAudience(button.dataset.campaignTab); });
+    tabs.addEventListener('click', (event) => { const button = event.target.closest('[data-campaign-tab]'); if (button) setAudience(button.dataset.campaignTab); if (event.target.closest('.campaign-vitrine-button')) global.location.href = 'edicao-vitrine.html'; });
   }
   function ensureMoreButton() {
     const section = doc.querySelector('.campaign-list');

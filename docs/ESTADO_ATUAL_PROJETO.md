@@ -155,3 +155,11 @@ O backend e o painel CJ possuem atualização controlada de detalhes e variantes
 ### Gatilho Vitrine - sticky e carrossel promocional - 2026-12-01
 
 A vitrine mantém uma única barra de pesquisa com câmera e lupa, usando cabeçalho sticky também em mobile, tablet e desktop. O carrossel promocional preserva os quatro banners e seus destinos existentes, gira em 5,6 segundos, permite setas, indicadores, pausa/reprodução e swipe sem disparar clique acidental. A pausa ocorre durante interação, modais e ocultação da aba; `prefers-reduced-motion` permanece respeitado. A pesquisa visual continua sem reconhecimento server-side ativo e não apresenta resultados simulados. Implementação e testes são exclusivamente locais; nenhuma migration, Neon, Render, commit, push ou deploy foi realizado.
+
+## Gestão de Fretes e Cupons - preparação local - 2026-12-02
+
+Foi preparada a Central administrativa independente com quarto acesso em Campanhas, abas de fretes, criação, cadastro, distribuição e histórico, além da central pública de cupons e do link Meus Cupons em Minha Conta. O módulo backend adiciona criação administrativa protegida, publicação, distribuição individual, resgate autenticado, carteira, validação financeira por centavos, reserva idempotente e consulta pública.
+
+Foi preparada a migration incremental `database/024_gestao_fretes_cupons.sql`. Ela não foi aplicada. Nenhum SQL estrutural, Neon, Render, pedido real, pagamento real, Mercado Pago, comissão, reprecificação CJ, migration 023 ou deploy foi executado.
+
+Sintaxe dos módulos novos, `npm.cmd run check`, `git diff --check` e seis testes focados passaram. A integração de checkout aceita código e recalcula o preview pela API, mas permanece aguardando migration local aplicada, homologação autenticada, frete legítimo por CEP/configuração e integração definitiva da reserva ao pedido/pagamento.
