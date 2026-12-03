@@ -1,0 +1,6 @@
+.ali-scroll-dock{position:fixed;z-index:20;bottom:max(.4rem,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(74rem,calc(100vw - 1rem));display:flex;gap:.6rem;align-items:center;background:#eaf1fb;border:1px solid #a9c4e6;border-radius:.7rem;box-shadow:0 3px 16px #17274740;padding:.35rem .65rem}
+.ali-scroll-dock label{min-width:0;flex:1;font-size:.8rem}
+.ali-scroll-dock button{min-width:2.4rem;min-height:2.4rem;padding:.35rem .65rem}
+
+[hidden].ali-scroll-dock{display:none!important}
+.ali-scroll-dock input{width:100%;min-width:0;display:block}.ali-scroll-dock button{border:0;border-radius:.45rem;background:#111827;color:#fff;font:inherit;cursor:pointer}

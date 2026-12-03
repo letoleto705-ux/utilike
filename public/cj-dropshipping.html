@@ -202,4 +202,4 @@ $fi('fiAnterior').onclick=()=>{fi.pagina--;fiExibir()};$fi('fiProxima').onclick=
 const revisarOriginal=revisar;
 revisar=async function(p){await revisarOriginal(p);const area=$('reviewArea');if(!$('atualizarDetalhesCJ')){const b=document.createElement('button');b.id='atualizarDetalhesCJ';b.type='button';b.textContent='Atualizar detalhes e variantes CJ';$('reviewTitle').after(b)}const b=$('atualizarDetalhesCJ');b.onclick=async()=>{b.disabled=true;$('freteStatus').textContent='Consultando detalhes, variantes, medidas e vídeos autorizados na CJ...';try{const x=await api('/gerencial/atualizar-detalhes/'+encodeURIComponent(p.id_externo),{method:'POST'});$('freteStatus').textContent='Atualizado: '+x.variantes+' variantes, '+x.imagens+' imagens, tabela de medidas '+(x.tabelaMedidas?'disponível':'não disponível')+' e '+x.videosAutorizados+' vídeo(s) autorizado(s).';await revisarOriginal(p)}catch(e){$('freteStatus').textContent='Atualização não concluída: '+e.message}finally{b.disabled=false}}};
 
-</script></body></html>
+</script><script src="tabela-rolagem-admin.js" defer></script></body></html>

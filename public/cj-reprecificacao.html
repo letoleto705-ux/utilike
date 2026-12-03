@@ -40,10 +40,9 @@ button.small{padding:6px 9px;min-height:31px;font-size:12px}
 .status.error{color:#b43232}
 hr{height:1px;border:0;background:#e4ebf5;margin:14px 0}
 .table-wrap{width:100%;overflow-x:auto;border:1px solid #dfe7f2;border-radius:11px}
-table{width:100%;min-width:1170px;border-collapse:collapse;table-layout:fixed}
-th{font-size:11px;color:#405d7d;background:#f0f5fd;letter-spacing:.015em;text-align:left;font-weight:850;padding:13px 10px;border-bottom:1px solid #dfe8f5}
+table{width:2253px;border-collapse:collapse;table-layout:fixed}
+th{font-size:11px;color:#405d7d;background:#f0f5fd;letter-spacing:.015em;text-align:left;font-weight:850;padding:13px 10px;border-bottom:1px solid #dfe8f5;line-height:1.35;white-space:normal;vertical-align:bottom}
 td{padding:12px 10px;border-bottom:1px solid #eef2f7;font-size:12px;vertical-align:middle}tbody tr:hover{background:#fbfdff}
-th:nth-child(1){width:250px}th:nth-child(2){width:155px}th:nth-child(3),th:nth-child(4){width:104px}th:nth-child(5){width:120px}th:nth-child(6),th:nth-child(7){width:114px}th:nth-child(8){width:120px}th:nth-child(9){width:133px}
 .product{display:flex;gap:10px;align-items:center}.product img{width:62px;height:62px;object-fit:contain;display:block;background:#f0f5fc;border:1px solid #e5edf6;border-radius:8px;flex:none}.prod-name{font-weight:780;line-height:1.4;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 a.cjlink{display:inline-block;font-size:11px;margin-top:4px;color:#2469a4;text-decoration:underline}
 .muted{font-size:11px;color:#73839a}.money{font-variant-numeric:tabular-nums;font-weight:780;white-space:nowrap}
@@ -123,9 +122,16 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom, 0px))}
   <label style="max-width:230px">Exibir<select id="modoListagem"><option value="lote">Último lote consultado</option><option value="catalogo">Catálogo CJ completo</option></select></label>
   <div class="counters" id="resultCount">Aguardando produtos do PostgreSQL local.</div>
  </div>
- <div class="table-wrap"><table><thead><tr>
+ <div class="table-wrap"><table>
+ <colgroup>
+  <col style="width:250px"><col style="width:155px">
+  <col span="2" style="width:112px"><col style="width:144px"><col style="width:128px">
+  <col style="width:160px"><col span="4" style="width:112px"><col style="width:150px">
+  <col span="2" style="width:120px"><col style="width:152px"><col style="width:202px">
+ </colgroup>
+ <thead><tr>
  <th>Produto / link CJ</th><th>Estoque / frete</th><th>Custo USD</th><th>Custo BRL</th><th>Custo bruto operacional</th><th>Margem individual (%)</th><th>Lucro comercial antes das comissões</th><th>Comissão direta</th><th>Comissão indireta 1</th><th>Comissão indireta 2</th><th>Comissão Extra</th><th>Lucro real previsto da empresa</th><th>Preço de vitrine</th><th>Preço atual</th><th>Situação</th><th>Republicar?</th>
- </tr></thead><tbody id="linhas"><tr><td colspan="9" class="muted">Carregando produtos CJ do PostgreSQL local...</td></tr></tbody></table></div>
+ </tr></thead><tbody id="linhas"><tr><td colspan="16" class="muted">Carregando produtos CJ do PostgreSQL local...</td></tr></tbody></table></div>
  <div class="pager"><button class="light small" id="prev">← Anterior</button><span class="counters" id="paginas">Página 1</span><button class="light small" id="next">Próxima →</button></div>
  <div id="resultado" class="status" role="status" aria-live="polite"></div>
 </section>
@@ -202,10 +208,10 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom, 0px))}
     margin.value=p.margem==null?'':String(p.margem);margin.disabled=p.status!=='ok';marginTD.append(margin);tr.append(marginTD);
    for(const key of ['lucroComercialAntesComissoes','comissaoDireta','comissaoIndireta1','comissaoIndireta2','comissaoExtra','lucroRealPrevistoEmpresa'])putFin(key);
    const suggestedTD=textCell(tr,'—','money green');const oldTD=textCell(tr,p.precoAtual==null?'—':brl(p.precoAtual),'money');const sigTD=dom('td');const sig=dom('span');sigTD.append(sig);tr.append(sigTD);
-   const acts=dom('td','actions');const choose=dom('button','light small','Variante');choose.type='button';choose.title='Conferir opções de variante CJ, sem alterar preço';choose.disabled=!!p.vid&&p.status==='aplicado';
+   const actionsTD=dom('td');const acts=dom('div','actions');const choose=dom('button','light small','Variante');choose.type='button';choose.title='Conferir opções de variante CJ, sem alterar preço';choose.disabled=!!p.vid&&p.status==='aplicado';
    const approve=dom('button','green small','✓');approve.type='button';approve.title='Aprovar preço sugerido';approve.setAttribute('aria-label','Aprovar preço de '+p.nome);
    const reject=dom('button','danger small','✕');reject.type='button';reject.title='Rejeitar proposta';reject.setAttribute('aria-label','Rejeitar proposta de '+p.nome);
-   const audit=dom('button','light small','◷');audit.type='button';audit.title='Ver histórico de preços';audit.setAttribute('aria-label','Histórico de '+p.nome);acts.append(choose,approve,reject,audit);tr.append(acts);
+   const audit=dom('button','light small','◷');audit.type='button';audit.title='Ver histórico de preços';audit.setAttribute('aria-label','Histórico de '+p.nome);acts.append(choose,approve,reject,audit);actionsTD.append(acts);tr.append(actionsTD);
    choose.addEventListener('click',()=>abrirVariantes(p));
     function recalc(){const n=pctNum(margin.value),base=n!==null&&p._previewMargin===n?p.financeiro:(n!==null&&p.margem===n?p.financeiro:null),calc=base?.precoVitrine??null;
      suggestedTD.textContent=base==null?'—':brl(base.precoVitrine);for(const [i,key] of ['custoBrutoOperacional','lucroComercialAntesComissoes','comissaoDireta','comissaoIndireta1','comissaoIndireta2','comissaoExtra','lucroRealPrevistoEmpresa'].entries())if(finCells[i])finCells[i].textContent=base==null?'—':brl(base[key]);

@@ -698,3 +698,48 @@ A versao atual foi iniciada em `http://localhost:3001` porque `localhost:3000` j
 **Correção:** em public/vitrine-uk.js, a ancoragem é suspensa somente no quadro que muda a altura do cabeçalho e restaurada no quadro seguinte. Layout, limiar, carrossel e fluxo de catálogo foram preservados.
 **Testes:** Chrome com API simulada, desktop 1366 px com modelo inativo e mobile 390 px com modelo ativo. Uma troca de estado e rolagem preservada em 105 px. Em 120 segundos sem interação, zero mutações nos cards e zero trocas no cabeçalho, com 22 e 21 trocas de banner, respectivamente, sem variação de altura, overflow ou exceções de JavaScript. Categoria reduziu 140 para 70 cards. O index usa uma carga de catálogo e não exibiu etapa adicional de paginação. 17 testes focados, npm.cmd run check e git diff --check passaram.
 **Arquivos:** public/vitrine-uk.js, tests/vitrine-estabilidade.test.js e registros de continuidade. Sem banco, migrations, commit, push ou deploy.
+
+### Registro - integração AliExpress e Central de Fornecedores - 2026-12-02
+
+Gatilho INTEGRAÇÃO ALIEXPRESS. Implementação parcial do adaptador, autorização, consulta, revisão comercial, publicação e reprecificação manual no catálogo compartilhado. A Central Cronjob recebeu o acesso Fornecedores e preservou os atalhos CJ. O relatório em `docs/RELATORIO_INTEGRACAO_ALIEXPRESS.md` registra arquivos, contratos, limites e etapas de homologação.
+
+A migration 027 foi aplicada e registrada somente em `127.0.0.1:5432/utilike_local`, mediante autorização direta e após backup custom testado com `pg_restore -l`. A 023 permaneceu pendente. Status e listagem foram verificados contra o esquema local com autenticação simulada, sem API externa. Verificações de sintaxe, `npm.cmd run check`, `git diff --check` e 12 testes focados passaram. Sem commit, push, Neon, Render ou movimentação comercial. Homologação dos cinco produtos reservada ao administrador. Agendamento, catálogo enriquecido completo e operações com pedidos e remessas permanecem pendentes.
+
+
+### Registro — AJUSTE FINO / cabeçalho da Reprecificação CJ — 2026-12-02
+
+Alteração visual em `public/cj-reprecificacao.html`. O layout fixo definia largura somente para as nove primeiras colunas. O Chrome mediu 0 px nas sete restantes em 390 px. A célula de ações também tinha `display:flex`, fora do modelo de célula da tabela. O `colgroup` passou a definir as 16 larguras, totalizando 2253 px, e os botões ficaram em um contêiner flex interno ao `td`. A linha inicial usa as 16 colunas.
+
+Validação em Chrome local com respostas simuladas em memória. Página independente e painel embutido no Cronjob, a 1366 × 768 e 390 × 844, com zero e 25 itens e a rolagem nos dois extremos. Foram confirmados alinhamento, títulos com até três linhas, sincronização nos dois sentidos, deslocamento por seta e barra fixa visível durante a rolagem vertical. Capturas em `.backups/cj-cabecalho-20261202/`. Cinco testes da reprecificação, `npm.cmd run check` e `git diff --check` passaram. Sem acesso ao banco ou à API CJ, commit, push ou deploy.
+
+
+### Registro — AJUSTE FINO / Integração AliExpress — 2026-12-02
+
+Reorganizada a Integração AliExpress conforme o fluxo administrativo CJ, com Filtro Inteligente, hierarquia com cache, 10 indicadores, tabela de 28 colunas, duas barras sincronizadas, prévia financeira, aprovação individual/coletiva e painel no Cronjob. A curadoria usa as tabelas existentes da migration 027. A fila atual do Copy exige produto publicado, e a tradução AliExpress segue revisão humana até existir uma interface do Tradutor para outros fornecedores.
+
+Chrome com mocks em memória passou em 1366 × 768 e 390 × 844, tanto no Cronjob quanto na página independente. Passaram 14 testes focados, sintaxe, `npm.cmd run check` e `git diff --check`. Relatório e limitações em `docs/RELATORIO_INTEGRACAO_ALIEXPRESS.md`. Sem API real, acesso ao PostgreSQL, migrations, robôs executados, alterações na CJ ou deploy.
+
+### Registro — AJUSTE FINO / Reprecificação AliExpress — 2026-12-02
+
+Implementados painel dedicado, listagem do catálogo local, consulta por SKU, edição de margem com prévia, aprovação, histórico e agendas independentes para financeiro e cadastro de origem. A barra fixa passou a funcionar no Cronjob e em página inteira e foi compartilhada com a Integração AliExpress. A instância da porta 3000 ainda atendia com o backend antigo e retornava o fallback HTTP 404 com codificação corrompida. O código atualizado respondeu em processo isolado com o PostgreSQL local bloqueado para escrita.
+
+Sem novas migrations, alterações de produtos, agenda real ou consulta à AliExpress. A CJ permaneceu fora do escopo de alterações. Relatório em `docs/RELATORIO_INTEGRACAO_ALIEXPRESS.md`.
+
+### Registro — AJUSTE FINO / rota da Integração AliExpress — 2026-12-03
+
+A instância da porta 3000 (Node PID 18172, iniciado em 02/12 às 09h43) servia o HTML atualizado e devolvia HTTP 404 para as rotas AliExpress. O código atual registra essas rotas administrativas antes do fallback. No Chrome com o backend atual isolado e mocks em memória, o endereço com ref=admin e hash integracao-aliexpress abriu o iframe. O atalho abriu a mesma página inteira. As APIs de situação e importados retornaram HTTP 200 com sessão de teste e a leitura sem sessão retornou HTTP 401.
+
+Normalizados os caminhos do iframe e do atalho em public/cronjob.html. A Integração AliExpress agora informa quando o backend carregado não possui a rota e o formulário OAuth abre a janela principal. O processo da porta 3000 precisa recarregar o código. O reinício foi mantido fora deste teste porque a inicialização normal pode gravar na conciliação financeira. Sem acesso ao banco, alterações de credenciais, migrações, chamadas à AliExpress, autorização, commit, push ou deploy. Seis testes focados, npm.cmd run check e git diff --check passaram.
+
+O callback usa GET /api/admin/aliexpress/callback. A chave de criptografia deve conter 32 bytes representados por 64 caracteres hexadecimais. Após o consentimento e um callback válido, o backend guarda o token de acesso e o de renovação, quando fornecido, cifrados no PostgreSQL.
+
+### Registro — AJUSTE FINO / inicialização local segura — 2026-12-03
+
+**Gatilho:** Ajuste Fino — Inicialização Local Segura.
+**Solicitação:** Evitar reconciliação financeira, consultas externas e tarefas agendadas durante o bootstrap com `UTI_LIKE_LOCAL_SAFE_MODE=true`, preservando a inicialização de produção e as rotas manuais.
+**Diagnóstico:** Além da reconciliação/fechamento financeiro em `server.js`, a montagem das rotas criava timers CJ e AliExpress. O timer CJ de reprecificação recebia `safeMode`, mas não o respeitava; o timer da AliExpress não recebia a configuração local.
+**Arquivos alterados/criados:** `server.js`, `server-startup.js`, `aliexpress-routes.js`, `cj-reprecificacao.js`, `tests/server-startup.test.js`, `tests/aliexpress.test.js`, `docs/ESTADO_ATUAL_PROJETO.md` e este histórico. `INICIAR_UTI_LIKE_LOCAL.bat` e `INICIAR_UTI_LIKE_LOCAL.ps1` foram preservados.
+**Correção:** O bootstrap ignora a reconciliação somente no modo seguro; em ambiente normal continua aguardando a reconciliação antes de abrir o listener. Os timers comerciais de reprecificação CJ/AliExpress não são montados no modo seguro. A automação Cronjob já não é montada nesse modo; o caminho CJ já suprimia seus timers. Rotas administrativas/autenticação e ações manuais existentes foram preservadas. A conexão e verificação de identidade/schema local seguem somente leitura.
+**Banco e fornecedores:** Nenhum acesso ao PostgreSQL real, migration, consulta externa, importação, reprecificação ou operação financeira foi executado. Neon e Render não foram acessados.
+**Testes:** 22 testes isolados focados passaram, incluindo reconciliação e timers simulados, disponibilidade de rotas administrativas e fluxo AliExpress mockado; `npm.cmd run check` e `git diff --check` passaram.
+**Servidor/entrega:** O servidor atualmente em execução não foi iniciado nem interrompido. Sem commit, push ou deploy. Após aprovar este relatório, o administrador deve parar a instância antiga no terminal que a iniciou e, na raiz do projeto, executar `.\INICIAR_UTI_LIKE_LOCAL.bat`.

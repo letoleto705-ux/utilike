@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reprecificação AliExpress · Uti Like</title>
+<link rel="stylesheet" href="aliexpress-admin.css">
+<link rel="stylesheet" href="aliexpress-reprecificacao.css">
+<script src="aliexpress-reprecificacao.js" type="module"></script>
+<link rel="stylesheet" href="aliexpress-scroll.css">
+</head>
+<body data-modo="reprecificacao">
+<header><a class="marca" href="index.html" target="_top"><img src="assets/utilike-icon.svg" width="36" height="36" alt="UK"> Uti Like</a><span>Reprecificação AliExpress</span><nav><a href="cronjob.html#fornecedores" target="_top">Fornecedores</a><a href="integracao-aliexpress.html" target="_top">Integração</a><a href="calculadora.html" target="_blank" rel="noopener">Calculadora de Precificação</a></nav></header>
+<main>
+<h1>Reprecificação AliExpress</h1>
+<p role="status" id="mensagem"></p>
+<dl id="indicadores" aria-label="Indicadores operacionais"></dl>
+<div class="paineis-reprecificacao">
+<section>
+<h2>Consultar custos atuais da vitrine</h2>
+<form id="consultar">
+<label>Quantos produtos consultar agora?<input name="quantidade" type="number" min="1" value="10" required></label>
+<label class="confirmar"><input name="todos" type="checkbox"> Consultar todos os produtos no filtro atual</label>
+<p id="estimativa">Cada item pode exigir uma chamada de detalhe. A cota é determinada pela AliExpress.</p>
+<button>Consultar produtos</button>
+<button id="atualizar" type="button">Atualizar resultados</button>
+</form>
+<p id="progresso" role="status"></p>
+</section>
+<section>
+<h2>Monitoramento automático de custos</h2>
+<form id="agenda-custos">
+<div class="campos">
+<label class="confirmar"><input type="checkbox" name="ativo"> Ativar monitoramento</label>
+<label>Periodicidade<select name="periodo"><option value="intervalo">Por intervalo</option><option value="diaria">Diária</option></select></label>
+<label>Intervalo em horas<input type="number" name="horas" min="1" max="720" value="24" required></label>
+<label>Horário de Brasília<input type="time" name="horario" value="03:00" required></label>
+<label class="confirmar"><input type="checkbox" name="republicar"> Republicar automaticamente com custo e estoque confirmados</label>
+</div><button>Salvar agendamento</button>
+</form>
+<dl id="status-custos"></dl>
+<button type="button" id="historico-custos">Ver histórico financeiro</button>
+
+</section>
+</div>
+<section>
+<h2>Atualização independente do catálogo</h2>
+<form id="agenda-catalogo">
+<div class="campos">
+<label class="confirmar"><input type="checkbox" name="ativo"> Ativar monitoramento</label>
+<label>Periodicidade<select name="periodo"><option value="intervalo">Por intervalo</option><option value="diaria">Diária</option></select></label>
+<label>Intervalo em horas<input type="number" name="horas" min="1" max="720" value="24" required></label>
+<label>Horário de Brasília<input type="time" name="horario" value="03:00" required></label>
+
+</div><button>Salvar agendamento</button>
+</form>
+<dl id="status-catalogo"></dl>
+<button type="button" id="historico-catalogo">Ver histórico do catálogo</button>
+<p>A atualização registra mídias, variantes, estoque, origem e dados logísticos no cadastro do fornecedor. Os textos aprovados e os preços publicados seguem o fluxo comercial existente.</p><button type="button" id="atualizar-catalogo">Atualizar catálogo agora</button>
+</section>
+<section>
+<h2>Produtos AliExpress publicados</h2>
+<form id="filtros" class="campos">
+<label>Nome, ID ou SKU<input type="search" name="busca"></label>
+<label>Exibir<select name="modo"><option value="catalogo">Catálogo AliExpress completo</option><option value="lote">Último lote consultado</option></select></label>
+<label>Categoria<select name="categoria"><option value="">Todas</option></select></label>
+<label>Situação<select name="situacao"><option value="">Todas</option><option value="aguardando">Sem consulta</option><option value="proposta">Aguardando aprovação</option><option value="atualizado">Atualizado</option><option value="igual">Sem alteração</option><option value="rejeitado">Rejeitado</option><option value="falha">Falha</option><option value="indisponivel">Indisponível</option></select></label>
+<button>Filtrar</button>
+</form>
+<div class="acoes-reprecificacao"><button id="selecionar" type="button">Selecionar esta página</button><button id="limpar" type="button">Limpar seleção</button><span id="selecao">0 selecionados</span></div>
+<div class="rolagem" id="tabela-area" tabindex="0" aria-label="Produtos AliExpress publicados">
+<table id="tabela" style="width:3393px">
+<colgroup><col style="width:110px"><col style="width:230px"><col style="width:195px"><col style="width:160px"><col style="width:155px"><col style="width:112px"><col style="width:160px"><col style="width:128px"><col style="width:100px"><col style="width:110px"><col style="width:125px"><col style="width:144px"><col style="width:148px"><col style="width:166px"><col style="width:116px"><col style="width:116px"><col style="width:116px"><col style="width:116px"><col style="width:164px"><col style="width:142px"><col style="width:122px"><col style="width:170px"><col style="width:110px"><col style="width:178px"></colgroup>
+<thead><tr><th scope="col">Selecionar</th><th scope="col">Imagem e nome</th><th scope="col">ID Uti Like</th><th scope="col">ID AliExpress</th><th scope="col">SKU e variante</th><th scope="col">Link oficial</th><th scope="col">Estoque e origem</th><th scope="col">Frete embutido</th><th scope="col">Moeda</th><th scope="col">Custo USD</th><th scope="col">Custo BRL</th><th scope="col">Custo bruto operacional</th><th scope="col">Margem individual (%)</th><th scope="col">Lucro comercial antes das comissões</th><th scope="col">Comissão direta</th><th scope="col">Comissão indireta 1</th><th scope="col">Comissão indireta 2</th><th scope="col">Comissão Extra</th><th scope="col">Lucro real previsto da empresa</th><th scope="col">Preço sugerido da vitrine</th><th scope="col">Preço atual</th><th scope="col">Situação</th><th scope="col">Republicar</th><th scope="col">Ações</th></tr></thead>
+<tbody id="lista"><tr><td colspan="24">Carregando catálogo publicado…</td></tr></tbody>
+</table>
+</div>
+<div class="acoes-reprecificacao"><button id="anterior" type="button" disabled>Anterior</button><span id="pagina">Página 1</span><button id="proxima" type="button" disabled>Próxima</button></div>
+</section>
+<div class="ali-scroll-dock" id="dock" hidden role="group" aria-label="Rolagem horizontal da reprecificação">
+<button id="esquerda" type="button" aria-label="Ver colunas à esquerda">‹</button>
+<label>Colunas da Reprecificação AliExpress<input id="barra" type="range" min="0" max="1000" value="0"></label>
+<button id="direita" type="button" aria-label="Ver colunas à direita">›</button>
+</div>
+<dialog id="historico" aria-labelledby="historico-titulo"><h2 id="historico-titulo">Histórico AliExpress</h2><form method="dialog"><button>Fechar</button></form><ol id="eventos"></ol></dialog>
+</main></body></html>

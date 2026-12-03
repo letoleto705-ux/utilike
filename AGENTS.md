@@ -650,3 +650,9 @@ A página Campanhas passou a usar uma única grade responsiva de quatro acessos.
 ### Registro — Afiliados / apresentação da Comissão Extra — 2026-12-02
 
 Correção pontual autorizada em vitrine-routes.js, public/comissoes.html, affiliate-governance-routes.js e public/gerencia-afiliados-uk.js. A vitrine apresenta percentual e valores estimados calculados pelo motor compartilhado em uma única montagem por card. A Gerência distingue campanha agendada, vigente e encerrada, e permite desativar a campanha existente sem editar o percentual capturado. Testes HTTP isolados, análise do PostgreSQL local exclusivamente em leitura e Chrome com dados simulados. A campanha local de 2% permaneceu com as datas originais. Nenhum ciclo, pagamento, registro histórico ou configuração financeira do banco foi alterado.
+
+### Registro - integração AliExpress e Central de Fornecedores - 2026-12-02
+
+Gatilho INTEGRAÇÃO ALIEXPRESS. Implementação parcial do adaptador, autorização, consulta, revisão comercial, publicação e reprecificação manual no catálogo compartilhado. A Central Cronjob recebeu o acesso Fornecedores e preservou os atalhos CJ. O relatório em `docs/RELATORIO_INTEGRACAO_ALIEXPRESS.md` registra arquivos, contratos, limites e etapas de homologação.
+
+A migration 027 foi aplicada e registrada somente em `127.0.0.1:5432/utilike_local`, mediante autorização direta e após backup custom testado com `pg_restore -l`. A 023 permaneceu pendente. Status e listagem foram verificados contra o esquema local com autenticação simulada, sem API externa. Verificações de sintaxe, `npm.cmd run check`, `git diff --check` e 12 testes focados passaram. Sem commit, push, Neon, Render ou movimentação comercial. Homologação dos cinco produtos reservada ao administrador. Agendamento, catálogo enriquecido completo e operações com pedidos e remessas permanecem pendentes.

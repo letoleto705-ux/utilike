@@ -24,12 +24,12 @@ module.exports=function criarVitrine({pool,auth,soAdmin,lerCatalogoPublico}){
   // Copy comercial separada: so recebe texto quando status for 'publicada'.
   copyUtiLike:txt(p.copyUtiLike||'',2000),
   imagem:txt(p.imagem||p.image||'',500),
-  imagens:(Array.isArray(p.imagens)?p.imagens:[]).slice(0,20),
+  imagens:(Array.isArray(p.imagens)?p.imagens:[]).slice(0,p.fornecedor === 'aliexpress' ? undefined : 20),
   videos:(Array.isArray(p.videos)?p.videos:[]).filter(x=>x&&x.autorizado===true&&urlImagem(x.url)).slice(0,5).map(x=>({url:urlImagem(x.url),capa:urlImagem(x.capa),nome:txt(x.nome||'',120),duracao:Number.isFinite(Number(x.duracao))?Number(x.duracao):null})),
   urlVideo:txt(p.urlVideo||p.url_video||'',500),
   precoPor:preco(p),precoDe:Number(p.precoDe||0)>preco(p)?Number(p.precoDe):0,
   sku:txt(p.sku||'',150),estoque:p.estoque??null,
-  envioBrasil:p.envioBrasil===true,estoqueBrasil:p.estoqueBrasil===true,
+  envioBrasil:p.envioBrasil===true,estoqueBrasil:p.estoqueBrasil===true,destinoBrasil:p.destinoBrasil===true,
   variantes:Array.isArray(p.variantes)?p.variantes.slice(0,100).map(x=>({id:String(x?.id??x?.vid??''),nome:txt(x?.nome||x?.name||x?.sku||x?.chave||'',120),sku:txt(x?.sku||x?.variantSku||'',120),chave:txt(x?.chave||x?.variantKey||'',180),precoUSD:Number.isFinite(Number(x?.precoUSD))?Number(x.precoUSD):null,imagem:urlImagem(x?.imagem||x?.variantImage||x?.img)})):[],
   especificacoes:p.especificacoes&&typeof p.especificacoes==='object'&&!Array.isArray(p.especificacoes)?p.especificacoes:{},
   avaliacoes:Array.isArray(p.avaliacoes)?p.avaliacoes.slice(0,100).filter(x=>x&&x.verificada===true).map(x=>({comentario:txt(x.comentario||'',300)})):[]

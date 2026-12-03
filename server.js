@@ -7,6 +7,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { MAX_AFFILIATE_LEVELS, resolveAffiliateChain } = require('./affiliate-chain');
 const { cycleForDate, evaluateGoals, fifthBusinessDay, money } = require('./affiliate-finance');
+const { runStartup } = require('./server-startup');
 let requireAffiliateRegulation = (req, res, next) => next();
 let getAffiliateRegulationAcceptance = async () => ({ aceito: true });
 
@@ -1126,7 +1127,12 @@ async function lerCatalogoPublico() {
 // ----- Checkout UK -----
 app.get('/api/produtos', wrap(async (req, res) => {
   res.set('Cache-Control', 'no-store');
-  res.json(await lerCatalogoPublico());
+  const catalogo = await lerCatalogoPublico();
+  res.json(Array.isArray(catalogo) ? catalogo.map(produto => {
+    if (produto?.fornecedor !== 'aliexpress' || !produto.fornecedorIdExterno) return produto;
+    const {custoFornecedor, custoOriginalFornecedor, moedaFornecedor, margemMarkup, freteEstimado, ...publico} = produto;
+    return publico;
+  }) : catalogo);
 }));
 
 // VITRINE UK: rotas independentes; checkout e afiliados permanecem inalterados.
@@ -1410,6 +1416,7 @@ app.use('/api/admin/automacao', auth, soAdmin, (req, res, next) => {
 app.use('/api/admin/precificacao', auth, soAdmin, (req, res, next) => {
   next();
 }, require('./precificacao-central').createPricing(pool));
+app.use('/api/admin/aliexpress', auth, soAdmin, require('./aliexpress-routes')(pool));
 app.use('/api/admin/calculadora', auth, soAdmin, require('./calculadora-routes').createCalculator(pool));
 
 // IntegraÃ§Ã£o oficial CJ Dropshipping (isolada da Garimpagem AliExpress).
@@ -1453,7 +1460,7 @@ app.use('/api/garimpagem', autenticarGarimpagem, (req, res, next) => {
   next();
 }, rotasGarimpagem);
 
-app.use('/api', (req, res) => res.status(404).json({ erro: 'Rota nÃ£o encontrada.' }));
+app.use('/api', (req, res) => res.status(404).json({ erro: 'Rota não encontrada.' }));
 app.use((err, req, res, next) => {
   console.error(`Erro na API ${req.method} ${req.originalUrl}:`, err);
   res.status(500).json({ erro: 'Erro interno no servidor. Tente novamente.' });
@@ -1461,8 +1468,12 @@ app.use((err, req, res, next) => {
 
 const PORT = process.env.PORT || 3000;
 iniciarBanco()
-  .then(async () => {
-    await reconciliarCiclosFinanceiros();
-    app.listen(PORT, () => console.log(`Uti Like rodando na porta ${PORT}`));
+  .then(() => {
+    if (LOCAL_SAFE_MODE) console.log('Modo local seguro: reconciliação financeira automática ignorada.');
+    return runStartup({
+      safeMode: LOCAL_SAFE_MODE,
+      reconcile: reconciliarCiclosFinanceiros,
+      listen: () => app.listen(PORT, () => console.log(`Uti Like rodando na porta ${PORT}`))
+    });
   })
   .catch(e => { console.error('ERRO NO BANCO:', e); process.exit(1); });

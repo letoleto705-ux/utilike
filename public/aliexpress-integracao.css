@@ -1,0 +1,22 @@
+body[data-modo="integracao"] main{max-width:86rem;padding-bottom:6rem}
+.fi-actions{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+.fi-hierarchy{margin:1rem 0;min-width:0;border:1px solid #d4dfef;border-radius:.65rem}
+.fi-hierarchy legend{font-weight:700;padding:.25rem}
+.fi-tree{max-height:19rem;overflow:auto;background:#f5f8fc;padding:.6rem;margin:.5rem 0}
+.fi-tree details>div{margin-left:.8rem;border-left:1px solid #d4dfef;padding-left:.65rem}
+.fi-tree summary{cursor:pointer}
+.fi-tree label{overflow-wrap:anywhere}
+#fi-indicadores{grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.5rem}
+#fi-indicadores div{padding:.65rem;background:#f0f5fc;border-radius:.45rem}
+#fi-indicadores dd{font-size:1.25rem;font-weight:700}
+#fi-tabela{table-layout:fixed}
+#fi-tabela th{white-space:normal;vertical-align:bottom;line-height:1.35}
+#fi-tabela td{vertical-align:middle;overflow-wrap:anywhere}
+#fi-tabela td button{margin-right:.35rem;padding:.45rem .65rem}
+#fi-tabela td img,#fi-midia img{width:72px;height:72px;object-fit:contain}
+#fi-tabela input[type="checkbox"]{width:auto}
+button.fi-approve{background:#137849}
+button.fi-reject{background:#98283a}
+#fi-detalhes{width:min(52rem,calc(100% - 1rem));max-height:85vh;border:1px solid #a9c4e6;border-radius:.75rem;overflow:auto}
+#fi-detalhes::backdrop{background:#13264680}
+#fi-midia{display:flex;gap:.4rem;overflow:auto}

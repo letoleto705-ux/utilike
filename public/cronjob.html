@@ -55,17 +55,25 @@ body.cj-repricing-bar-visible{padding-bottom:calc(86px + env(safe-area-inset-bot
 .cj-dock-range:focus-visible{outline:3px solid #6daae2;outline-offset:3px}
 @media(max-width:600px){.cj-horizontal-dock{left:5px;right:5px;bottom:max(5px,env(safe-area-inset-bottom,0px));gap:6px;padding:7px;border-radius:11px}.cj-dock-label{font-size:10px}.cj-dock-arrow{width:36px;height:40px}.cj-dock-range{height:31px}}
 </style>
+<link rel="stylesheet" href="aliexpress-scroll.css">
 </head>
 <body>
 <header>
- <div class="brand"><div class="brand-logo" aria-hidden="true">UK</div><div><div class="brand-name">Uti <span>Like</span> · Cronjob</div><div class="brand-hint">Central de integrações e publicação</div></div></div>
+ <div class="brand"><a href="index.html" aria-label="Uti Like · Vitrine"><img class="brand-logo" src="assets/utilike-icon.svg" alt="UK"></a><div><div class="brand-name"><a href="index.html" style="color:inherit;text-decoration:none">Uti <span>Like</span></a> · Cronjob</div><div class="brand-hint">Central de integrações e publicação</div></div></div>
  <div class="header-actions"><a href="admin.html">← Administração</a><a href="index.html">Ver vitrine ↗</a></div>
 </header>
 <main>
  <div class="intro"><div class="overline">Painel de operações</div><h1>Central Cronjob</h1><p class="sub">Selecione um módulo para acessar as funções existentes sem misturar os controles.</p></div>
- <nav class="module-nav" role="tablist" aria-label="Módulos da Central Cronjob"><button id="tab-integracao-cj" class="module-tab" role="tab" type="button" data-module="integracao-cj" aria-controls="painel-integracao-cj" aria-selected="false" tabindex="-1"><span aria-hidden="true">📦</span>Integração CJ</button><button id="tab-reprecificacao-cj" class="module-tab" role="tab" type="button" data-module="reprecificacao-cj" aria-controls="painel-reprecificacao-cj" aria-selected="false" tabindex="-1"><span aria-hidden="true">📊</span>Reprecificação CJ</button><button id="tab-robo-tradutor" class="module-tab" role="tab" type="button" data-module="robo-tradutor" aria-controls="painel-robo-tradutor" aria-selected="false" tabindex="-1"><span aria-hidden="true">🌐</span>Robô Tradutor</button><button id="tab-precificacao-central" class="module-tab" role="tab" type="button" data-module="precificacao-central" aria-controls="painel-precificacao-central" aria-selected="false" tabindex="-1"><span aria-hidden="true">💰</span>Precificação Central</button><button id="tab-publicacao-automatica" class="module-tab" role="tab" type="button" data-module="publicacao-automatica" aria-controls="painel-publicacao-automatica" aria-selected="false" tabindex="-1"><span aria-hidden="true">⚙️</span>Publicação Automática</button><button id="tab-importacao-neon" class="module-tab" role="tab" type="button" data-module="importacao-neon" aria-controls="painel-importacao-neon" aria-selected="false" tabindex="-1"><span aria-hidden="true">🗄️</span>Importação Neon</button></nav>
+ <nav class="module-nav" role="tablist" aria-label="Módulos da Central Cronjob"><button id="tab-fornecedores" class="module-tab" role="tab" type="button" data-module="fornecedores" aria-controls="painel-fornecedores" aria-selected="false" tabindex="-1">Fornecedores</button><button id="tab-robo-tradutor" class="module-tab" role="tab" type="button" data-module="robo-tradutor" aria-controls="painel-robo-tradutor" aria-selected="false" tabindex="-1"><span aria-hidden="true">🌐</span>Central de Robôs</button><button id="tab-precificacao-central" class="module-tab" role="tab" type="button" data-module="precificacao-central" aria-controls="painel-precificacao-central" aria-selected="false" tabindex="-1"><span aria-hidden="true">💰</span>Precificação Central</button><button id="tab-publicacao-automatica" class="module-tab" role="tab" type="button" data-module="publicacao-automatica" aria-controls="painel-publicacao-automatica" aria-selected="false" tabindex="-1"><span aria-hidden="true">⚙️</span>Publicação Automática</button><button id="tab-importacao-neon" class="module-tab" role="tab" type="button" data-module="importacao-neon" aria-controls="painel-importacao-neon" aria-selected="false" tabindex="-1"><span aria-hidden="true">🗄️</span>Importação Neon</button></nav>
  
-<section id="painel-integracao-cj" class="module-view" role="tabpanel" aria-labelledby="tab-integracao-cj" hidden>
+<section id="painel-fornecedores" class="module-view" role="tabpanel" aria-labelledby="tab-fornecedores" hidden>
+ <section class="panel">
+  <h2>CJ Dropshipping</h2>
+  <div class="module-actions"><button class="ghost" type="button" data-supplier="integracao-cj" aria-controls="painel-integracao-cj">Integração CJ</button><button class="ghost" type="button" data-supplier="reprecificacao-cj" aria-controls="painel-reprecificacao-cj">Reprecificação CJ</button></div>
+  <h2>AliExpress</h2>
+  <div class="module-actions"><button class="ghost" type="button" data-supplier="integracao-aliexpress" aria-controls="painel-integracao-aliexpress">Integração AliExpress</button><button class="ghost" type="button" data-supplier="reprecificacao-aliexpress" aria-controls="painel-reprecificacao-aliexpress">Reprecificação AliExpress</button></div>
+ </section>
+<section id="painel-integracao-cj" class="module-view" hidden>
  <div class="module-head"><h2>Integração CJ Dropshipping</h2><span class="module-hint">Categorias, importação e sincronização da CJ</span><a class="link-button" href="calculadora.html" target="_blank" rel="noopener">Calculadora de Precificação</a></div>
  <section class="panel">
   <p class="sub" style="margin-top:0">Gerencie a integração já existente da CJ Dropshipping, com consulta de categorias, importação, revisão e agendamento. A mesma tela continua acessível separadamente.</p>
@@ -74,7 +82,7 @@ body.cj-repricing-bar-visible{padding-bottom:calc(86px + env(safe-area-inset-bot
   <p class="frame-fallback">A integração exibida acima é a página CJ existente; nenhum procedimento de importação foi reimplementado.</p>
  </section>
 </section>
-<section id="painel-reprecificacao-cj" class="module-view" role="tabpanel" aria-labelledby="tab-reprecificacao-cj" hidden>
+<section id="painel-reprecificacao-cj" class="module-view" hidden>
  <div class="module-head"><h2>Reprecificação CJ</h2><span class="module-hint">Exclusivo para custos e preços de produtos CJ já publicados</span><a class="link-button" href="calculadora.html" target="_blank" rel="noopener">Calculadora de Precificação</a></div>
  <section class="panel"><p class="sub" style="margin-top:0">Consulta automática ou manual à API CJ, preço atual, margem individual, proposta e aprovação controlada. Os fornecedores futuros terão seus próprios módulos, sem misturar preços ou regras.</p>
  <div class="module-actions"><a class="link-button" href="cj-reprecificacao.html" target="_blank" rel="opener" id="abrirReprecificacaoPaginaInteira">Abrir reprecificação CJ em página inteira</a></div>
@@ -82,6 +90,15 @@ body.cj-repricing-bar-visible{padding-bottom:calc(86px + env(safe-area-inset-bot
  </section>
 </section>
 
+<section id="painel-integracao-aliexpress" class="module-view" hidden>
+ <div class="module-head"><h2>Integração AliExpress</h2><a class="link-button" href="/integracao-aliexpress.html">Abrir em página inteira</a></div>
+ <div class="frame-wrap"><iframe id="aliIntegrationFrame" class="cj-frame" style="height:min(75vh, 780px)" title="Integração AliExpress" loading="lazy" data-src="/integracao-aliexpress.html"></iframe></div>
+</section>
+<section id="painel-reprecificacao-aliexpress" class="module-view" hidden>
+ <div class="module-head"><h2>Reprecificação AliExpress</h2><a class="link-button" href="reprecificacao-aliexpress.html">Abrir em página inteira</a></div>
+ <div class="frame-wrap"><iframe id="aliRepricingFrame" class="cj-frame" style="height:min(75vh, 780px)" title="Reprecificação AliExpress" loading="lazy" data-src="reprecificacao-aliexpress.html"></iframe></div>
+</section>
+</section>
 <section id="painel-robo-tradutor" class="module-view" role="tabpanel" aria-labelledby="tab-robo-tradutor" hidden>
  <div class="module-head"><h2>Robô Tradutor</h2><span class="module-hint">Aprovação PT-BR antes da publicação</span></div>
  <section class="panel" id="cjPtbrPanel" style="border:2px solid #14874e;background:#f5fff9">
@@ -122,6 +139,13 @@ body.cj-repricing-bar-visible{padding-bottom:calc(86px + env(safe-area-inset-bot
   const sections=new Map(tabs.map(button=>[button.dataset.module,document.getElementById('painel-'+button.dataset.module)]));
   const first=tabs[0]?.dataset.module;
   function activate(name,writeHash=false){
+    const supplier = ['integracao-cj','reprecificacao-cj','integracao-aliexpress','reprecificacao-aliexpress'].includes(name) ? name : null;
+    const hash = supplier || name;
+    if (supplier) name='fornecedores';
+    for (const id of ['integracao-cj','reprecificacao-cj','integracao-aliexpress','reprecificacao-aliexpress']) {
+      document.getElementById('painel-'+id).hidden = supplier !== id;
+      document.querySelector('[data-supplier="'+id+'"]').setAttribute('aria-expanded', String(supplier === id));
+    }
     if(!sections.has(name)) name=first;
     for(const b of tabs){
       const selected=b.dataset.module===name;
@@ -130,13 +154,21 @@ body.cj-repricing-bar-visible{padding-bottom:calc(86px + env(safe-area-inset-bot
       b.tabIndex=selected?0:-1;
       sections.get(b.dataset.module).hidden=!selected;
     }
-    if(name==='reprecificacao-cj'){const frame=document.getElementById('cjRepricingFrame');if(frame && !frame.getAttribute('src'))frame.setAttribute('src',frame.dataset.src);}
-    if(name==='integracao-cj'){
+    if(supplier==='reprecificacao-cj'){const frame=document.getElementById('cjRepricingFrame');if(frame && !frame.getAttribute('src'))frame.setAttribute('src',frame.dataset.src);}
+    if(supplier==='reprecificacao-aliexpress'){
+      const frame=document.getElementById('aliRepricingFrame');
+      if(!frame.getAttribute('src')) frame.setAttribute('src',frame.dataset.src);
+    }
+    if(supplier==='integracao-aliexpress'){
+      const frame=document.getElementById('aliIntegrationFrame');
+      if(!frame.getAttribute('src')) frame.setAttribute('src',frame.dataset.src);
+    }
+    if(supplier==='integracao-cj'){
       const frame=document.getElementById('cjIntegrationFrame');
       if(frame && !frame.getAttribute('src')) frame.setAttribute('src',frame.dataset.src);
     }
-    if(writeHash && location.hash!=='#'+name){
-      history.replaceState(null,'','#'+name);
+    if(writeHash && location.hash!=='#'+hash){
+      history.replaceState(null,'','#'+hash);
     }
   }
   tabs.forEach((b,index)=>{
@@ -149,8 +181,9 @@ body.cj-repricing-bar-visible{padding-bottom:calc(86px + env(safe-area-inset-bot
       tabs[next].focus();activate(tabs[next].dataset.module,true);
     });
   });
-  const requested=decodeURIComponent(location.hash.slice(1));
-  activate(sections.has(requested)?requested:first,false);
+  document.querySelectorAll('[data-supplier]').forEach(b=>b.addEventListener('click',()=>activate(b.dataset.supplier,true)));
+  const requested=location.hash.slice(1);
+  activate(requested||first,false);
   // O link acima é exclusivamente uma rota HTML de MESMA ORIGEM.
   // Esta abertura permite ao navegador copiar a sessionStorage inicial para
   // a nova aba (necessária à autenticação existente). A página de destino
@@ -163,7 +196,7 @@ body.cj-repricing-bar-visible{padding-bottom:calc(86px + env(safe-area-inset-bot
       for(const link of cjFrame.contentDocument.querySelectorAll('header a[href="cronjob.html"], header a[href="index.html"]')) link.target='_top';
     } catch (_) { /* link de página inteira permanece disponível */ }
   });
-  window.addEventListener('hashchange',()=>{const hash=decodeURIComponent(location.hash.slice(1));if(sections.has(hash))activate(hash,false)});
+  window.addEventListener('hashchange',()=>{activate(location.hash.slice(1)||first,false)});
 })();
 </script>
 <script defer="" src="bulk-queue.js"></script>
@@ -259,5 +292,12 @@ body.cj-repricing-bar-visible{padding-bottom:calc(86px + env(safe-area-inset-bot
  if(active())send(REQUEST);
 })();
 </script>
+<div class="ali-scroll-dock" id="aliParentDock" hidden role="group" aria-label="Rolagem horizontal AliExpress">
+ <button id="aliParentLeft" type="button" aria-label="Ver colunas à esquerda">‹</button>
+ <label>Colunas da tabela AliExpress<input id="aliParentSlider" type="range" min="0" max="1000" value="0"></label>
+ <button id="aliParentRight" type="button" aria-label="Ver colunas à direita">›</button>
+</div>
+
+<script type="module" src="aliexpress-scroll-host.js"></script>
 </body>
 </html>

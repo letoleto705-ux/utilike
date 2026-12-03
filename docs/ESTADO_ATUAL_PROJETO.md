@@ -175,3 +175,15 @@ A cotação de descontos em produtos usa preços publicados e carteira autentica
 **Implementação:** acesso administrativo, doze áreas, marco protegido, indicadores e históricos sob demanda, metas e despesas auditadas, CSV e impressão, snapshot previsto de novos pedidos e Catraca com consentimento, deduplicação e separação de ambientes.
 **Arquivos e verificação:** detalhados em docs/RELATORIO_CENTRAL_FINANCEIRA.md. Seis testes focados passaram. Chrome validado a 1366 e 390 px com API simulada, sem rolagem horizontal. Nenhuma movimentação fictícia persistida.
 **Banco e entrega:** migration 026 preparada. Nenhuma migration, cobrança, commit, push ou deploy. Gatilho parcial, aguardando autorização e homologação em PostgreSQL.
+
+### Registro - integração AliExpress e Central de Fornecedores - 2026-12-02
+
+Gatilho INTEGRAÇÃO ALIEXPRESS. Implementação parcial do adaptador, autorização, consulta, revisão comercial, publicação e reprecificação manual no catálogo compartilhado. A Central Cronjob recebeu o acesso Fornecedores e preservou os atalhos CJ. O relatório em `docs/RELATORIO_INTEGRACAO_ALIEXPRESS.md` registra arquivos, contratos, limites e etapas de homologação.
+
+A migration 027 foi aplicada e registrada somente em `127.0.0.1:5432/utilike_local`, mediante autorização direta e após backup custom testado com `pg_restore -l`. A 023 permaneceu pendente. Status e listagem foram verificados contra o esquema local com autenticação simulada, sem API externa. Verificações de sintaxe, `npm.cmd run check`, `git diff --check` e 12 testes focados passaram. Sem commit, push, Neon, Render ou movimentação comercial. Homologação dos cinco produtos reservada ao administrador. Agendamento, catálogo enriquecido completo e operações com pedidos e remessas permanecem pendentes.
+
+### Inicialização local segura — 2026-12-03
+
+Em `UTI_LIKE_LOCAL_SAFE_MODE=true`, o bootstrap não executa reconciliação/fechamento financeiro. Os agendadores de reprecificação CJ e AliExpress também não são montados; rotas e ações manuais administrativas permanecem disponíveis. A identidade e o schema do PostgreSQL local continuam sendo verificados somente por leitura. Não há migration automática no bootstrap. O servidor em execução não foi iniciado nem interrompido nesta validação; o administrador pode usar `.\INICIAR_UTI_LIKE_LOCAL.bat` após aprovar este relatório.
+
+Validação isolada: 22 testes focados passaram, incluindo timers e rotas com mocks; `npm.cmd run check` e `git diff --check` passaram. Nenhuma consulta a fornecedor, migration, escrita no PostgreSQL, commit, push ou deploy foi executado.

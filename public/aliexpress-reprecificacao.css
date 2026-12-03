@@ -1,0 +1,19 @@
+main{max-width:86rem;padding-bottom:6rem}
+#indicadores{grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.55rem}
+#indicadores div{padding:.65rem;background:#f0f5fc;border-radius:.45rem}
+#indicadores dd{font-size:1.3rem;font-weight:750}
+.paineis-reprecificacao{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,25rem),1fr));gap:1rem}
+.paineis-reprecificacao section{margin:0}
+.acoes-reprecificacao{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin:.6rem 0}
+#tabela{table-layout:fixed}
+#tabela th{vertical-align:bottom;white-space:normal;line-height:1.35}
+#tabela td{overflow-wrap:anywhere;vertical-align:middle}
+#tabela input[type=checkbox]{width:auto}
+#tabela img{width:62px;height:62px;object-fit:contain;flex:none}
+.produto-reprecificacao{display:flex;align-items:center;gap:.5rem}
+#tabela td button{padding:.45rem .6rem;margin-right:.35rem}
+.republicar{background:#137849}
+.rejeitar{background:#98283a}
+dialog{width:min(54rem,calc(100% - 1rem));max-height:85vh;border:1px solid #a9c4e6;border-radius:.75rem;overflow:auto}
+dialog::backdrop{background:#13264680}
+#eventos li{margin:.55rem 0}

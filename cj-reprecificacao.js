@@ -471,17 +471,19 @@ function createCJRepricing(pool,{call, safeMode = false}){
  r.get('/historico/:id',async(req,res)=>{try{await ensure();if(!allowedId(req.params.id))return res.status(400).json({erro:'ID inválido.'});
    const x=await pool.query('SELECT * FROM public.cj_reprecificacao_historico WHERE produto_id=$1 ORDER BY registrado_em DESC LIMIT 30',[req.params.id]);res.json({itens:x.rows});
  }catch(e){res.status(500).json({erro:errMsg(e)})}});
- // Verificação automática do agendamento a cada minuto, mesmo sem painel aberto.
- const timer=setInterval(async()=>{
-   if(running)return;
-   try{await ensure();const a=await configGet(KEY_AGENDA,AGENDA_DEFAULT);
-     if(!a.ativo||!a.proximaExecucao||Date.parse(a.proximaExecucao)>Date.now())return;
-     const started=await startJob('automatica');if(!started.ok)return;
-     const next=new Date(Date.now()+a.intervaloHoras*3600000).toISOString();
-     await configPut(KEY_AGENDA,{...a,proximaExecucao:next});
-   }catch(e){console.error('[CJ reprecificação] agendamento:',errMsg(e))}
- },60000);
- timer?.unref?.();
+ if(!safeMode){
+   // Verificação automática do agendamento a cada minuto, mesmo sem painel aberto.
+   const timer=setInterval(async()=>{
+     if(running)return;
+     try{await ensure();const a=await configGet(KEY_AGENDA,AGENDA_DEFAULT);
+       if(!a.ativo||!a.proximaExecucao||Date.parse(a.proximaExecucao)>Date.now())return;
+       const started=await startJob('automatica');if(!started.ok)return;
+       const next=new Date(Date.now()+a.intervaloHoras*3600000).toISOString();
+       await configPut(KEY_AGENDA,{...a,proximaExecucao:next});
+     }catch(e){console.error('[CJ reprecificação] agendamento:',errMsg(e))}
+   },60000);
+   timer?.unref?.();
+ }
  return r;
 }
 module.exports=createCJRepricing;
